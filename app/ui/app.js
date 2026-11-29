@@ -336,6 +336,15 @@ function newsPage() {
 function rawUrl(m, file) {
   return "https://raw.githubusercontent.com/" + m.repo + "/" + m.branch + "/" + (m.dir ? m.dir + "/" : "") + file;
 }
+// GitHub's heading ids, so links like page.md#some-heading land on the heading
+function headingIds(root) {
+  var used = {};
+  root.querySelectorAll("h1, h2, h3, h4").forEach(function (h) {
+    var id = h.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+    var n = used[id] = (used[id] === undefined ? 0 : used[id] + 1);
+    h.id = n ? id + "-" + n : id;
+  });
+}
 function manualsPage() {
   var withManual = S.catalog.products.filter(function (p) { return p.manual; });
   if (!S.man.product) S.man.product = withManual[0].id;
@@ -365,15 +374,24 @@ function loadManual(p) {
     var doc = $("#mandoc");
     if (!doc) return;
     doc.innerHTML = md(text);
+    headingIds(doc);
     $$("img", doc).forEach(function (img) {
       var s = img.getAttribute("src") || "";
       if (!/^[a-z]+:/i.test(s)) img.src = rawUrl(m, s.replace(/^\.\//, ""));
     });
     $$("a[href]", doc).forEach(function (a) {
       var h = a.getAttribute("href");
-      if (/^([a-z]+:|#)/i.test(h)) return;
+      if (h.charAt(0) === "#") {
+        a.removeAttribute("href"); a.dataset.jump = h.slice(1); a.style.cursor = "pointer";
+        a.onclick = function () { var el = document.getElementById(a.dataset.jump); if (el) el.scrollIntoView(); };
+        return;
+      }
+      if (/^[a-z]+:/i.test(h)) return;
       var page = h.replace(/^\.\//, "").split("#")[0];
-      if (/\.md$/i.test(page) && page.indexOf("../") !== 0) { a.removeAttribute("href"); a.dataset.man = page.replace(/\.md$/i, ""); }
+      if (/\.md$/i.test(page) && page.indexOf("../") !== 0) {
+        a.removeAttribute("href"); a.dataset.man = page.replace(/\.md$/i, "");
+        if (h.indexOf("#") >= 0) a.dataset.hash = h.slice(h.indexOf("#") + 1);
+      }
       else a.href = "https://github.com/" + m.repo + "/blob/" + m.branch + "/" + (m.dir ? m.dir + "/" : "") + page;
     });
     $$("code.language-mermaid", doc).forEach(function (c) {
@@ -383,7 +401,9 @@ function loadManual(p) {
       mermaid.initialize({startOnLoad: false, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "neutral"});
       mermaid.run({querySelector: "#mandoc .mermaid"}).catch(function () {});
     }
-    $("main").scrollTop = 0;
+    var target = S.man.hash && document.getElementById(S.man.hash);
+    S.man.hash = null;
+    if (target) target.scrollIntoView(); else $("main").scrollTop = 0;
   }).catch(function (e) { var d = $("#mandoc"); if (d) d.textContent = t("failed") + " (" + e.message + ")"; });
 }
 
@@ -536,7 +556,7 @@ $$(".lang button").forEach(function (b) {
 });
 $("#page").addEventListener("click", function (e) {
   var x = e.target.closest("[data-man]");
-  if (x) { S.man.page = x.dataset.man || null; render.force = true; render(); return; }
+  if (x) { S.man.page = x.dataset.man || null; S.man.hash = x.dataset.hash || null; render.force = true; render(); return; }
   var o = e.target.closest("[data-open]");
   if (o) { call("open_path", {path: o.dataset.open}); return; }
   var d = e.target.closest("[data-diag]");

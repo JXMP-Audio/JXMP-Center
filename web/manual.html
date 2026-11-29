@@ -72,6 +72,16 @@ function link(id, page) {
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]; }); }
 
+// GitHub's heading ids, so links like page.md#some-heading land on the heading
+function headingIds(root) {
+  var used = {};
+  root.querySelectorAll("h1, h2, h3, h4").forEach(function (h) {
+    var id = h.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+    var n = used[id] = (used[id] === undefined ? 0 : used[id] + 1);
+    h.id = n ? id + "-" + n : id;
+  });
+}
+
 // Links between manual pages stay on this site; images and other files come from the repository
 function fixLinks(root, m) {
   root.querySelectorAll("img").forEach(function (img) {
@@ -81,8 +91,8 @@ function fixLinks(root, m) {
   root.querySelectorAll("a[href]").forEach(function (a) {
     var h = a.getAttribute("href");
     if (/^([a-z]+:|#)/i.test(h)) return;
-    var page = h.replace(/^\.\//, "").split("#")[0];
-    if (/\.md$/i.test(page) && page.indexOf("../") !== 0) a.href = link(product.id, page.replace(/\.md$/i, ""));
+    var page = h.replace(/^\.\//, "").split("#")[0], hash = h.indexOf("#") >= 0 ? h.slice(h.indexOf("#")) : "";
+    if (/\.md$/i.test(page) && page.indexOf("../") !== 0) a.href = link(product.id, page.replace(/\.md$/i, "")) + hash;
     else a.href = "https://github.com/" + m.repo + "/blob/" + m.branch + "/" + (m.dir ? m.dir + "/" : "") + page;
   });
 }
@@ -112,6 +122,7 @@ function show(page) {
   doc.innerHTML = "<p class='msg'>" + L.loading + "</p>";
   fetchText(raw(m, file)).then(function (md) {
     doc.innerHTML = marked.parse(md);
+    headingIds(doc);
     fixLinks(doc, m);
     renderMermaid(doc);
     var h1 = doc.querySelector("h1");

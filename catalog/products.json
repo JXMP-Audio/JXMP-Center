@@ -108,13 +108,30 @@
       "id": "jxmpose",
       "name": "Jxmpose",
       "kind": "program",
-      "status": "coming-soon",
+      "status": "available",
       "repo": "JXMP-Audio/Jxmpose",
       "description": {
-        "cs": "DAW od JXMP Audio, postavená na Ardouru. Připravujeme.",
-        "en": "The JXMP Audio DAW, built on Ardour. Coming soon."
+        "cs": "DAW od JXMP Audio postavená na Ardouru: nahrávání, střih a mix zvuku i MIDI. Piano roll, editor bicích, notový zápis a Chord Pads, ladění zpěvu po notách (Edit Notes), loudness metr a deset vlastních pluginů (vokodér, harmonizér, auto-tune, looper, sampler …).",
+        "en": "The JXMP Audio DAW, built on Ardour: record, edit and mix audio and MIDI. Piano roll, drum editor, notation and Chord Pads, per-note vocal editing (Edit Notes), a loudness meter and ten bundled plugins (vocoder, harmonizer, auto-tune, looper, sampler …)."
       },
-      "platforms": {}
+      "screenshot": "https://raw.githubusercontent.com/JXMP-Audio/Jxmpose/master/docs/manual/images/editor.png",
+      "manual": { "repo": "JXMP-Audio/Jxmpose", "branch": "master", "dir": "docs/manual", "index": "README.md" },
+      "platforms": {
+        "linux": {
+          "asset": "^Jxmpose-.*-x86_64\\.AppImage$",
+          "components": [
+            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}/Jxmpose", "items": ["$asset"],
+              "rename": "Jxmpose.AppImage", "executable": ["Jxmpose.AppImage"] }
+          ],
+          "shortcuts": [
+            { "name": "JXMPOSE", "target": "{programs}/Jxmpose/Jxmpose.AppImage", "icon": "audio-x-generic", "categories": "AudioVideo;Audio;Recorder;",
+              "comment": { "cs": "Nahrávání, střih a mix hudby", "en": "Record, edit and mix music" } }
+          ]
+        }
+      },
+      "userData": {
+        "linux": [ { "kind": "settings", "path": "{config}/jxmpose9", "label": { "cs": "Nastavení, klávesové zkratky a rozložení oken (projekty zůstávají vždy)", "en": "Settings, shortcuts and the window layout (your sessions always stay)" } } ]
+      }
     },
     {
       "id": "studiowine",
