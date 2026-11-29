@@ -42,7 +42,7 @@ cs: {
   log: "Log", openLog: "Otevřít log",
   updatesBadge: "aktualizace", notes: "Poznámky k verzi",
   unknownVer: "verze neznámá", foundOutside: "Nalezeno mimo JXMP Center", adopt: "Převzít",
-  adoptHint: "Převzít = JXMP Center ho bude aktualizovat a odinstalovat tam, kde je. Nic se nepřesouvá ani nestahuje.",
+  adoptHint: "Převzít = JXMP Center ho bude aktualizovat a odinstalovat tam, kde je. Nic se nepřesouvá ani nestahuje. Když verze není známá, nabídne se pak aktualizace na nejnovější.",
   whereSub: "Kam se má nainstalovat? Aktualizace pak půjdou na stejné místo.",
   vst3Where: "DAW hledá pluginy VST3 ve standardní složce; jinou složku musíte v DAW přidat."
 },
@@ -88,7 +88,7 @@ en: {
   log: "Log", openLog: "Open log",
   updatesBadge: "updates", notes: "Release notes",
   unknownVer: "version unknown", foundOutside: "Found outside JXMP Center", adopt: "Take over",
-  adoptHint: "Take over = JXMP Center updates and uninstalls it where it is. Nothing is moved or downloaded.",
+  adoptHint: "Take over = JXMP Center updates and uninstalls it where it is. Nothing is moved or downloaded. When the version is unknown, an update to the newest is offered then.",
   whereSub: "Where should it go? Updates then go to the same place.",
   vst3Where: "DAWs look for VST3 plugins in the standard folder; another folder has to be added in the DAW."
 }};

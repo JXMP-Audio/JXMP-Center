@@ -93,8 +93,8 @@ fn lang(s: &Settings) -> String {
     if s.lang == "cs" || s.lang == "en" {
         return s.lang.clone();
     }
-    let sys = std::env::var("LANG").unwrap_or_default().to_lowercase();
-    if sys.starts_with("cs") || sys.starts_with("sk") { "cs".into() } else { "en".into() }
+    // English until the user picks CZ (the switch in the header remembers it)
+    "en".into()
 }
 
 // ---- shared state
@@ -195,12 +195,13 @@ async fn fetch_releases(state: &Shared, repo: &str, refresh: bool) -> Result<Vec
     let text = get_text(&state.http, &release::list_url(repo)).await?;
     let mut list: Vec<Release> = serde_json::from_str(&text).map_err(|e| format!("GitHub: {e}"))?;
     list.retain(|r| !r.draft);
+    release::newest_first(&mut list);
     state.releases.lock().unwrap().insert(repo.to_string(), (Instant::now(), list.clone()));
     Ok(list)
 }
 
 fn latest(list: &[Release]) -> Option<&Release> {
-    list.iter().find(|r| !r.prerelease)
+    list.iter().find(|r| !r.prerelease && !r.draft)
 }
 
 fn mb(n: u64) -> String {
@@ -812,8 +813,23 @@ async fn adopt(app: AppHandle, state: State<'_, Shared>, product: String) -> Res
     }
     let r = d.into_receipt(current_platform());
     r.save(&receipts_dir())?;
-    log(Level::Ok, &format!("{product}: {}", if r.version.is_empty() { "?" } else { &r.version }));
+    let lang = lang(&load_settings());
+    let ver = if r.version.is_empty() { tr(&lang, "verze neznámá", "version unknown").to_string() } else { r.version.clone() };
+    log(Level::Ok, &format!("{} {product}: {ver}", tr(&lang, "Převzato", "Taken over")));
     Ok(())
+}
+
+#[tauri::command]
+fn debug_out(text: String) {
+    #[cfg(debug_assertions)]
+    if let Ok(path) = std::env::var("JXMP_CENTER_EVAL") {
+        use std::io::Write;
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{path}.out")) {
+            let _ = writeln!(f, "{text}");
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = text;
 }
 
 #[tauri::command]
@@ -883,7 +899,18 @@ fn main() {
         .setup(|app| {
             // leftovers of an install that was interrupted
             let _ = fs::remove_dir_all(work_dir());
-            let _ = app.get_webview_window("main");
+            // Debug builds only: JXMP_CENTER_EVAL=<file> runs the JavaScript written into that file in the window
+            // (drives the UI in tests without touching the user's mouse); debug_out writes to <file>.out
+            #[cfg(debug_assertions)]
+            if let (Ok(path), Some(w)) = (std::env::var("JXMP_CENTER_EVAL"), app.get_webview_window("main")) {
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    if let Ok(js) = fs::read_to_string(&path) {
+                        let _ = fs::remove_file(&path);
+                        let _ = w.eval(&js);
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -905,6 +932,7 @@ fn main() {
             detect_installed,
             adopt,
             read_log,
+            debug_out,
             self_update_check,
             self_update_install
         ])

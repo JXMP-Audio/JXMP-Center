@@ -88,3 +88,9 @@ pub fn platform_of<'a>(product: &'a Product, platform: &str) -> Option<&'a Platf
     }
     product.platforms.get(platform)
 }
+
+/// Newest first by the date each was published. GitHub lists releases by when their tag was created, so a release
+/// made from an older commit but published later (two builds the same day) would otherwise come second.
+pub fn newest_first(list: &mut [Release]) {
+    list.sort_by(|a, b| b.published_at.cmp(&a.published_at));
+}

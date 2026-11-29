@@ -8,7 +8,7 @@ var invoke = TAURI ? TAURI.core.invoke : window.MOCK.invoke;
 var listen = TAURI ? TAURI.event.listen : window.MOCK.listen;
 
 var S = {
-  info: null, lang: "cs", catalog: null, installed: [], latest: {}, page: "instruments",
+  info: null, lang: "en", catalog: null, installed: [], latest: {}, page: "instruments",
   busy: null, findings: null, detected: [], draft: null, man: {product: null, page: null}, news: null
 };
 
