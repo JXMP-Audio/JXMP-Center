@@ -61,6 +61,7 @@
       "kind": "instrument",
       "status": "available",
       "repo": "JXMP-Audio/JX808",
+      "screenshot": "https://raw.githubusercontent.com/JXMP-Audio/JX808/main/docs/screenshots/front-panel.png",
       "description": {
         "cs": "Bicí automat Rhythm Machine JX-808: analogově modelovaný zvuk, hardwarový panel, synchronizace s DAW, presetové cartridge a režim 808 basy.",
         "en": "Rhythm Machine JX-808, an analogue-modelled drum machine: hardware-style panel, DAW sync, preset cartridges and an 808-bass mode."
