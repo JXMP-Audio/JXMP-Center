@@ -439,8 +439,8 @@ function settingsPage() {
   }
   var html = head("settings", "settingsSub") + "<div class='form'>" +
     "<div class='row'><div class='lbl'>" + t("language") + "</div><div class='val'><select id='slang'>" +
-    ["", "cs", "en"].map(function (l) {
-      return "<option value='" + l + "'" + (d.lang === l ? " selected" : "") + ">" + (l ? l.toUpperCase() : t("sysLang")) + "</option>";
+    [["en", "English"], ["cs", "Čeština"]].map(function (l) {
+      return "<option value='" + l[0] + "'" + ((d.lang || "en") === l[0] ? " selected" : "") + ">" + l[1] + "</option>";
     }).join("") + "</select></div></div>" +
     folder("programs", "f_programsHint") + folder("vst3", "f_vst3Hint") + folder("clap") +
     "<p class='hint'>" + esc(t("moveNote")) + "</p>";
