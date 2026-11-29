@@ -29,6 +29,25 @@ pub struct InstallInput<'a> {
     pub previous: Option<&'a Receipt>,
     /// Folders chosen for this install: component → folder (empty = the receipt's or the default places)
     pub locations: &'a BTreeMap<String, PathBuf>,
+    /// Icon URL → the downloaded file (shortcuts whose icon is a URL)
+    pub icons: &'a BTreeMap<String, PathBuf>,
+}
+
+/// A shortcut icon given as a URL (it is downloaded and installed next to the program)
+pub fn icon_url(sc: &crate::catalog::Shortcut) -> Option<&str> {
+    sc.icon.as_deref().filter(|x| x.starts_with("https://") || x.starts_with("http://"))
+}
+
+/// Where a URL icon is installed: in the folder of the shortcut's component, under the URL's file name.
+/// Windows shortcuts take only .ico files.
+pub fn icon_file(i: &InstallInput, sc: &crate::catalog::Shortcut) -> Option<PathBuf> {
+    let url = icon_url(sc)?;
+    let name = url.split(['?', '#']).next()?.rsplit('/').next().filter(|n| !n.is_empty())?;
+    if i.platform_name == "windows" && !name.to_lowercase().ends_with(".ico") {
+        return None;
+    }
+    let c = i.platform.components.iter().find(|c| c.id == sc.component())?;
+    Some(component_dir(i, c).join(name))
 }
 
 /// Where a component goes: next to an adopted file, the folder chosen now, the folder chosen at the first
@@ -145,6 +164,18 @@ pub fn plan_install(i: &InstallInput) -> Result<Vec<Op>, String> {
         }
     }
 
+    // icons given as URLs, next to the program (not for an adopted program: it keeps its own menu entries)
+    for sc in i.platform.shortcuts.iter().filter(|s| i.components.iter().any(|c| c == s.component())) {
+        if i.previous.is_some_and(|p| p.adopted.contains_key(sc.component())) {
+            continue;
+        }
+        if let (Some(url), Some(to)) = (icon_url(sc), icon_file(i, sc)) {
+            if let Some(from) = i.icons.get(url) {
+                ops.push(Op::Copy { from: from.clone(), to, kind: kind_of(sc.component()), component: sc.component().into() });
+            }
+        }
+    }
+
     // old bundles of this product
     for l in &i.product.legacy {
         let p = i.places.expand(l, id);
@@ -192,9 +223,13 @@ pub fn plan_links(i: &InstallInput) -> Vec<Op> {
     let adopted = |c: &str| i.previous.is_some_and(|p| p.adopted.contains_key(c));
     for sc in i.platform.shortcuts.iter().filter(|s| i.components.iter().any(|c| c == s.component()) && !adopted(s.component())) {
         let target = shortcut_target(i, sc);
-        let icon = sc.icon.as_ref().map(|x| {
-            if x.contains('{') { i.places.expand(x, id).to_string_lossy().into_owned() } else { x.clone() }
-        });
+        let icon = if icon_url(sc).is_some() {
+            icon_file(i, sc).map(|p| p.to_string_lossy().into_owned())
+        } else {
+            sc.icon.as_ref().map(|x| {
+                if x.contains('{') { i.places.expand(x, id).to_string_lossy().into_owned() } else { x.clone() }
+            })
+        };
         if windows {
             if sc.start_menu.unwrap_or(true) {
                 let path = i.places.start_menu.join("JXMP Audio").join(format!("{}.lnk", sc.name));

@@ -124,7 +124,7 @@
               "rename": "Jxmpose.AppImage", "executable": ["Jxmpose.AppImage"] }
           ],
           "shortcuts": [
-            { "name": "JXMPOSE", "target": "{programs}/Jxmpose/Jxmpose.AppImage", "icon": "audio-x-generic", "categories": "AudioVideo;Audio;Recorder;",
+            { "name": "JXMPOSE", "target": "{programs}/Jxmpose/Jxmpose.AppImage", "icon": "https://raw.githubusercontent.com/JXMP-Audio/Jxmpose/master/gtk2_ardour/resources/JXMPOSE-icon_256px.png", "categories": "AudioVideo;Audio;Recorder;",
               "comment": { "cs": "Nahrávání, střih a mix hudby", "en": "Record, edit and mix music" } }
           ]
         }

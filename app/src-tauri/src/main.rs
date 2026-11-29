@@ -351,6 +351,26 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
             downloaded.insert(key.clone(), to);
         }
 
+        // icons given as URLs (a missing icon only leaves the menu entry with a generic one)
+        let mut icons = BTreeMap::new();
+        for sc in platform.shortcuts.iter().filter(|s| components.iter().any(|c| c == s.component())) {
+            if let Some(url) = plan::icon_url(sc) {
+                if icons.contains_key(url) {
+                    continue;
+                }
+                let to = work.join(format!("icon-{}", icons.len()));
+                let got = async {
+                    let bytes = state.http.get(url).send().await.and_then(|r| r.error_for_status())
+                        .map_err(|e| e.to_string())?.bytes().await.map_err(|e| e.to_string())?;
+                    fs::write(&to, &bytes).map_err(|e| e.to_string())
+                }.await;
+                match got {
+                    Ok(()) => { log(Level::Detail, &format!("icon {url}")); icons.insert(url.to_string(), to); }
+                    Err(e) => log(Level::Warn, &format!("icon {url}: {e}")),
+                }
+            }
+        }
+
         // Linux: the Windows VST3 into Wine prefixes too
         let wine: Vec<PathBuf> = settings.wine_vst3.iter().filter(|d| d.is_dir()).cloned().collect();
         let wine_platform = product.platforms.get("windows").filter(|w| {
@@ -394,6 +414,7 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
                 lang: &lang,
                 previous: previous.as_ref(),
                 locations: &locations,
+                icons: &icons,
             };
             let plan = plan::plan_install(&input)?;
             let chosen = plan::chosen_locations(&input);
@@ -451,6 +472,7 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
                         lang: &lang,
                         previous: None,
                         locations: &BTreeMap::new(),
+                        icons: &BTreeMap::new(),
                     };
                     let copies: Vec<Op> = plan::plan_install(&wi)?
                         .into_iter()
@@ -557,6 +579,7 @@ async fn settings_job(app: &AppHandle, state: &Shared, new: Settings) -> Result<
                         // the receipt knows chosen folders and adopted files
                         previous: Some(&moved),
                         locations: &BTreeMap::new(),
+                        icons: &BTreeMap::new(),
                     };
                     let links = plan::plan_links(&input);
                     let out = run_plan(links, &np, false, &mut log);
@@ -712,6 +735,7 @@ async fn launch(state: State<'_, Shared>, product: String) -> Result<(), String>
         lang: "en",
         previous: Some(&r),
         locations: &empty,
+        icons: &empty,
     };
     let target = pl
         .shortcuts

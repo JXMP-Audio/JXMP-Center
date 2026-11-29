@@ -349,17 +349,23 @@ function manualsPage() {
   var withManual = S.catalog.products.filter(function (p) { return p.manual; });
   if (!S.man.product) S.man.product = withManual[0].id;
   var p = withManual.filter(function (x) { return x.id === S.man.product; })[0] || withManual[0];
-  var html = head("manuals", "manualsSub") + "<p><select id='manprod'>" + withManual.map(function (x) {
-    return "<option value='" + x.id + "'" + (x.id === p.id ? " selected" : "") + ">" + esc(x.name) + "</option>";
-  }).join("") + "</select></p><div class='man'><div class='toc' id='mantoc'></div><div class='item md' id='mandoc'>" +
+  // buttons, not a <select>: WebKitGTK draws the select's list as a plain white GTK popup
+  var html = head("manuals", "manualsSub") + "<p class='manpick'>" + withManual.map(function (x) {
+    return "<button data-manprod='" + x.id + "'" + (x.id === p.id ? " class='act'" : "") + ">" + esc(x.name) + "</button>";
+  }).join("") + "</p><div class='man'><div class='toc' id='mantoc'></div><div class='item md' id='mandoc'>" +
     t("loading") + "</div></div>";
   setTimeout(function () { loadManual(p); }, 0);
   return html;
 }
 function loadManual(p) {
   var m = p.manual, index = m.index.replace(/\.md$/i, "");
-  $("#manprod").onchange = function () { S.man = {product: this.value, page: null}; render(); };
+  $$(".manpick button").forEach(function (b) {
+    b.onclick = function () { S.man = {product: b.dataset.manprod, page: null}; render.force = true; render(); };
+  });
+  // a slow answer for a manual that is no longer shown is dropped
+  var current = function () { return S.page === "manuals" && S.man.product === p.id && (S.man.page || index) + ".md" === file; };
   fetch(rawUrl(m, m.index)).then(function (r) { return r.text(); }).then(function (text) {
+    if (S.page !== "manuals" || S.man.product !== p.id || !$("#mantoc")) return;
     var names = {}, order = [], re = /\[([^\]]+)\]\(\.?\/?([\w.-]+)\.md/g, x;
     while ((x = re.exec(text))) {
       if (!names[x[2]] && x[2].toLowerCase() !== index.toLowerCase()) { names[x[2]] = x[1].replace(/[*`]/g, ""); order.push(x[2]); }
@@ -372,7 +378,7 @@ function loadManual(p) {
   var file = (S.man.page || index) + ".md";
   fetch(rawUrl(m, file)).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (text) {
     var doc = $("#mandoc");
-    if (!doc) return;
+    if (!doc || !current()) return;
     doc.innerHTML = md(text);
     headingIds(doc);
     $$("img", doc).forEach(function (img) {
