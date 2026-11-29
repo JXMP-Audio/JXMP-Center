@@ -8,3 +8,9 @@
 /update-plugins.sh
 /hise-patches/
 /backups/
+/ModelledOrchestra/
+
+# JXMP Center app build output
+/app/node_modules/
+/app/src-tauri/target/
+/app/dist/

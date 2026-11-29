@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "about": "JXMP Center catalog (a shortcut icon is a file path or, on Linux, an icon-theme name): every product, where its releases are, what each release archive holds and where it goes. The app and the website read this file from the main branch. Paths use placeholders: {programs} {vst3} {clap} (chosen in the app), {config} {documents} {data} {home} (the system's folders), {product} (the product's id).",
+  "products": [
+    {
+      "id": "patchcore",
+      "name": "PatchCore",
+      "kind": "program",
+      "status": "available",
+      "repo": "JXMP-Audio/PatchCore",
+            "screenshot": "https://raw.githubusercontent.com/JXMP-Audio/PatchCore/main/docs/screenshots/patchcore-rack.png",
+      "description": {
+        "cs": "Modulární syntezátor jako studiový rack: přes 25 modulů JXMP, Mixer, Editor písní a 34 interaktivních lekcí. Samostatný program i VST3 (PatchCore a PatchCore FX).",
+        "en": "A modular synthesizer laid out like a studio rack: 25+ JXMP modules, a Mixer, a song Editor and 34 interactive lessons. Standalone and VST3 (PatchCore and PatchCore FX)."
+      },
+      "manual": { "repo": "JXMP-Audio/PatchCore", "branch": "main", "dir": "docs/manual", "index": "README.md" },
+      "platforms": {
+        "linux": {
+          "asset": "^PatchCore-linux-x86_64-.*\\.tar\\.xz$",
+          "root": "PatchCore",
+          "components": [
+            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}/PatchCore",
+              "items": ["PatchCore", "resources", "LICENSE", "LICENSES.md", "README.md"], "executable": ["PatchCore"] },
+            { "id": "vst3", "label": { "cs": "Pluginy VST3", "en": "VST3 plugins" }, "to": "{vst3}",
+              "items": ["PatchCore.vst3", "PatchCoreFX.vst3"], "executable": ["*/Contents/x86_64-linux/*.so"] }
+          ],
+          "shortcuts": [
+            { "name": "PatchCore", "target": "{programs}/PatchCore/PatchCore", "icon": "audio-card",
+              "categories": "AudioVideo;Audio;Music;", "comment": { "cs": "Modulární syntezátor", "en": "Modular synthesizer" } }
+          ]
+        },
+        "windows": {
+          "asset": "^PatchCore-windows-x86_64-.*\\.zip$",
+          "root": "PatchCore",
+          "components": [
+            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}\\PatchCore",
+              "items": ["PatchCore.exe", "resources", "LICENSE", "LICENSES.md", "README.md"] },
+            { "id": "vst3", "label": { "cs": "Pluginy VST3", "en": "VST3 plugins" }, "to": "{vst3}",
+              "items": ["PatchCore.vst3", "PatchCoreFX.vst3"] }
+          ],
+          "shortcuts": [
+            { "name": "PatchCore", "target": "{programs}\\PatchCore\\PatchCore.exe", "startMenu": true, "desktop": true }
+          ]
+        }
+      },
+      "userData": {
+        "linux": [
+          { "kind": "settings", "path": "{config}/PatchCore", "label": { "cs": "Nastavení a postup v lekcích", "en": "Settings and lesson progress" } },
+          { "kind": "user", "path": "{documents}/PatchCore", "label": { "cs": "Vaše patche a soubory", "en": "Your patches and files" } }
+        ],
+        "windows": [
+          { "kind": "settings", "path": "{config}\\PatchCore", "label": { "cs": "Nastavení a postup v lekcích", "en": "Settings and lesson progress" } },
+          { "kind": "user", "path": "{documents}\\PatchCore", "label": { "cs": "Vaše patche a soubory", "en": "Your patches and files" } }
+        ]
+      },
+      "legacy": ["{vst3}/CardinalSynth.vst3", "{vst3}/CardinalFX.vst3"]
+    },
+    {
+      "id": "jx808",
+      "name": "JX808",
+      "kind": "plugin",
+      "status": "available",
+      "repo": "JXMP-Audio/JX808",
+      "description": {
+        "cs": "Bicí automat Rhythm Machine JX-808: analogově modelovaný zvuk, hardwarový panel, synchronizace s DAW, presetové cartridge a režim 808 basy.",
+        "en": "Rhythm Machine JX-808, an analogue-modelled drum machine: hardware-style panel, DAW sync, preset cartridges and an 808-bass mode."
+      },
+      "manual": { "repo": "JXMP-Audio/JX808", "branch": "main", "dir": "", "index": "README.md" },
+      "platforms": {
+        "linux": {
+          "assets": {
+            "vst3": "^JX808-.*-linux-x64-vst3\\.zip$",
+            "standalone": "^JX808-.*-linux-x64-standalone\\.zip$"
+          },
+          "components": [
+            { "id": "vst3", "asset": "vst3", "label": { "cs": "Plugin VST3", "en": "VST3 plugin" }, "to": "{vst3}", "items": ["JX808.vst3"],
+              "executable": ["*/Contents/x86_64-linux/*.so"] },
+            { "id": "program", "asset": "standalone", "optional": true, "label": { "cs": "Samostatná aplikace", "en": "Standalone app" },
+              "to": "{programs}/JX808", "items": ["*"], "executable": ["JX808*"] }
+          ],
+          "shortcuts": [
+            { "name": "JX808", "component": "program", "target": "{programs}/JX808/JX808", "categories": "AudioVideo;Audio;Music;",
+              "comment": { "cs": "Bicí automat", "en": "Drum machine" } }
+          ]
+        },
+        "windows": {
+          "assets": {
+            "vst3": "^JX808-.*-windows-x64-vst3\\.zip$",
+            "standalone": "^JX808-.*-windows-x64-standalone\\.zip$"
+          },
+          "components": [
+            { "id": "vst3", "asset": "vst3", "label": { "cs": "Plugin VST3", "en": "VST3 plugin" }, "to": "{vst3}", "items": ["JX808.vst3"] },
+            { "id": "program", "asset": "standalone", "optional": true, "label": { "cs": "Samostatná aplikace", "en": "Standalone app" },
+              "to": "{programs}\\JX808", "items": ["*"] }
+          ],
+          "shortcuts": [
+            { "name": "JX808", "component": "program", "target": "{programs}\\JX808\\JX808.exe", "startMenu": true }
+          ]
+        }
+      },
+      "userData": {
+        "linux": [ { "kind": "user", "path": "{config}/JXMP Audio/JX808", "label": { "cs": "Vaše presety", "en": "Your presets" } } ],
+        "windows": [ { "kind": "user", "path": "{config}\\JXMP Audio\\JX808", "label": { "cs": "Vaše presety", "en": "Your presets" } } ]
+      }
+    },
+    {
+      "id": "jxmpose",
+      "name": "Jxmpose",
+      "kind": "program",
+      "status": "coming-soon",
+      "repo": "JXMP-Audio/Jxmpose",
+      "description": {
+        "cs": "DAW od JXMP Audio, postavená na Ardouru. Připravujeme.",
+        "en": "The JXMP Audio DAW, built on Ardour. Coming soon."
+      },
+      "platforms": {}
+    },
+    {
+      "id": "studiowine",
+      "name": "StudioWine",
+      "kind": "tool",
+      "status": "available",
+      "repo": "JXMP-Audio/StudioWine",
+      "description": {
+        "cs": "Spouští Windows DAW (Cubase a další) na Linuxu přes Wine, s nastaveným prostředím pro zvuk a pluginy.",
+        "en": "Runs Windows DAWs (Cubase and others) on Linux through Wine, with an environment set up for audio and plugins."
+      },
+      "manual": { "repo": "JXMP-Audio/StudioWine", "branch": "master", "dir": "", "index": "README.md" },
+      "platforms": {
+        "linux": {
+          "asset": "^StudioWine-.*-x86_64\\.AppImage$",
+          "components": [
+            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}/StudioWine", "items": ["$asset"],
+              "rename": "StudioWine.AppImage", "executable": ["StudioWine.AppImage"] }
+          ],
+          "shortcuts": [
+            { "name": "StudioWine", "target": "{programs}/StudioWine/StudioWine.AppImage", "categories": "AudioVideo;Audio;Utility;",
+              "comment": { "cs": "Windows DAW na Linuxu", "en": "Windows DAWs on Linux" } }
+          ]
+        }
+      },
+      "userData": {
+        "linux": [ { "kind": "user", "path": "{data}/studiowine", "label": { "cs": "Nastavení a prefixy Wine", "en": "Settings and Wine prefixes" } } ]
+      }
+    }
+  ]
+}
