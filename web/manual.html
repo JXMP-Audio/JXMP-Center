@@ -52,6 +52,16 @@ article pre code{padding:0;background:none}
 // Manuals are read live from each product's repository (catalog/products.json says where), so they are never stale.
 var CATALOG = "https://raw.githubusercontent.com/JXMP-Audio/JXMP-Center/main/catalog/products.json";
 var q = new URLSearchParams(location.search);
+// Same language as the website (its CZ / EN switch is remembered)
+var lang = "en";
+try { lang = localStorage.getItem("jxmp-lang") || ""; } catch (e) {}
+if (lang !== "cs" && lang !== "en") lang = /^(cs|sk)/i.test(navigator.language || "") ? "cs" : "en";
+var L = {
+  cs: {title: "JXMP MANUÁLY", loading: "Načítám…", fail: "Stránku se nepodařilo načíst", nocat: "Seznam produktů se nepodařilo načíst.", manual: "manuál"},
+  en: {title: "JXMP MANUALS", loading: "Loading…", fail: "This page could not be loaded", nocat: "The list of products could not be loaded.", manual: "manual"}
+}[lang];
+document.documentElement.lang = lang;
+document.querySelector("header a.home").lastChild.textContent = L.title;
 var products = [], product = null;
 
 function raw(m, file) {
@@ -99,17 +109,17 @@ function fetchText(url) {
 function show(page) {
   var m = product.manual, doc = document.getElementById("doc");
   var file = (page || m.index.replace(/\.md$/i, "")) + ".md";
-  doc.innerHTML = "<p class='msg'>Loading…</p>";
+  doc.innerHTML = "<p class='msg'>" + L.loading + "</p>";
   fetchText(raw(m, file)).then(function (md) {
     doc.innerHTML = marked.parse(md);
     fixLinks(doc, m);
     renderMermaid(doc);
     var h1 = doc.querySelector("h1");
-    document.title = (h1 ? h1.textContent + " · " : "") + product.name + " manual";
+    document.title = (h1 ? h1.textContent + " · " : "") + product.name + " " + L.manual;
     document.querySelectorAll("#toc a").forEach(function (a) { a.classList.toggle("act", a.dataset.page === (page || "")); });
     if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
   }).catch(function (e) {
-    doc.innerHTML = "<p class='msg'>This page could not be loaded (" + esc(e.message) + ").</p>";
+    doc.innerHTML = "<p class='msg'>" + L.fail + " (" + esc(e.message) + ").</p>";
   });
 }
 
@@ -147,7 +157,7 @@ loadCatalog(["catalog.json", "../catalog/products.json", CATALOG]).then(function
   sel.onchange = function () { location.href = link(sel.value); };
   buildToc();
 }).catch(function () {
-  document.getElementById("doc").innerHTML = "<p class='msg'>The list of products could not be loaded.</p>";
+  document.getElementById("doc").innerHTML = "<p class='msg'>" + L.nocat + "</p>";
 });
 </script>
 </body>
