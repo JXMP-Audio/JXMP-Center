@@ -18,7 +18,7 @@ Not submodules here; JXMP Center installs them from their own releases.
 
 | Program | Type | Description | Repository |
 | --- | --- | --- | --- |
-| Jxmpose | DAW | Our DAW for Linux, built on Ardour: recording, editing and mixing of audio and MIDI, piano roll, drum editor, notation and Chord Pads, per-note vocal editing, ten bundled plugins. | [JXMP-Audio/Jxmpose](https://github.com/JXMP-Audio/Jxmpose) |
+| Jxmpose | DAW | Our DAW for Linux and Windows, built on Ardour: recording, editing and mixing of audio and MIDI, piano roll, drum editor, notation and Chord Pads, per-note vocal editing, ten bundled plugins. | [JXMP-Audio/Jxmpose](https://github.com/JXMP-Audio/Jxmpose) |
 | StudioWine | Utility | Cubase and other Windows music software on Linux: one AppImage that sets up Wine with WineASIO and JACK. | [JXMP-Audio/StudioWine](https://github.com/JXMP-Audio/StudioWine) |
 
 ## Getting the code

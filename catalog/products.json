@@ -127,9 +127,20 @@
             { "name": "JXMPOSE", "target": "{programs}/Jxmpose/Jxmpose.AppImage", "icon": "https://raw.githubusercontent.com/JXMP-Audio/Jxmpose/master/gtk2_ardour/resources/JXMPOSE-icon_256px.png", "categories": "AudioVideo;Audio;Recorder;",
               "comment": { "cs": "Nahrávání, střih a mix hudby", "en": "Record, edit and mix music" } }
           ]
+        },
+        "windows": {
+          "asset": "^Jxmpose-.*-windows-x64\\.zip$",
+          "root": "Jxmpose",
+          "components": [
+            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}\\Jxmpose", "items": ["bin", "lib", "share"] }
+          ],
+          "shortcuts": [
+            { "name": "JXMPOSE", "target": "{programs}\\Jxmpose\\bin\\JXMPOSE.exe", "startMenu": true, "desktop": true }
+          ]
         }
       },
       "userData": {
+        "windows": [ { "kind": "settings", "path": "{home}\\AppData\\Local\\JXMPOSE9", "label": { "cs": "Nastavení, klávesové zkratky a rozložení oken (projekty zůstávají vždy)", "en": "Settings, shortcuts and the window layout (your sessions always stay)" } } ],
         "linux": [ { "kind": "settings", "path": "{config}/jxmpose9", "label": { "cs": "Nastavení, klávesové zkratky a rozložení oken (projekty zůstávají vždy)", "en": "Settings, shortcuts and the window layout (your sessions always stay)" } } ]
       }
     },

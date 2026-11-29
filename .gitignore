@@ -17,3 +17,6 @@
 /app/target/
 /app/core/tests/
 /app/src-tauri/gen/
+
+# local working area: test prefixes, sandboxes, downloads, tools
+/local/
