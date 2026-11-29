@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>JXMP Audio – Plugin Collection</title>
+<title>JXMP Audio</title>
 <meta name="description" content="JXMP Audio: audio plugins for musicians and producers. JX808, an analogue-modelled vintage drum machine as VST3 and standalone for Windows and Linux.">
 <link rel="icon" href="jxmp-audio-logo-warm.png">
-<meta property="og:title" content="JXMP Audio – Plugin Collection">
+<meta property="og:title" content="JXMP Audio">
 <meta property="og:description" content="Audio plugins for musicians and producers.">
 <meta property="og:image" content="https://raw.githubusercontent.com/JXMP-Audio/JX808/main/docs/screenshots/front-panel.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
@@ -114,7 +114,7 @@ h2.in::after{transform:none}
 <header>
   <a href="#top" class="logo" id="logo"></a>
   <div class="right">
-    <nav><a href="#plugins" data-i="nav1"></a><a href="#about" data-i="nav2"></a><a href="https://github.com/JXMP-Audio/JXMP-Center">GitHub</a></nav>
+    <nav><a href="#plugins" data-i="nav1"></a><a href="#about" data-i="nav2"></a><a href="manual.html">Manuály / Manuals</a><a href="https://github.com/JXMP-Audio/JXMP-Center">GitHub</a></nav>
     <div class="lang"><button data-l="cs">CZ</button><button data-l="en">EN</button></div>
   </div>
 </header>
@@ -150,22 +150,22 @@ cs:{nav1:"Plugin Collection",nav2:"O nás",badge:"Audio pluginy",h1:"Zvuk, kter�
  lead:"JXMP Audio vyrábí pluginy pro hudebníky a producenty. Poctivé nástroje se starou duší, které se dobře hrají a skvěle znějí.",
  cta:"Plugin Collection ▸",h2:"Plugin Collection",sub:"// naše pluginy na jednom místě, další přibývají",h3:"O nás",
  about:"Jsme malý tým, který staví vlastní audio nástroje od základu. Chceme, aby byly rychlé, přehledné a inspirativní. Naše pluginy vznikají otevřeně na GitHubu.",
- more:"GitHub ▸",dl:"Stáhnout ▸",wip:"Ve vývoji",
+ more:"GitHub ▸",dl:"Stáhnout ▸",man:"Manuál ▸",wip:"Ve vývoji",
  tm:"Všechny pluginy JXMP Audio jsou původní produkty, bez cizích ochranných známek a log.",shot:"Náhled brzy",soon1:"Ve výrobě",soon2:"Další pluginy",soon3:"Brzy přibude víc nástrojů."},
 en:{nav1:"Plugin Collection",nav2:"About",badge:"Audio plugins",h1:"Sound you<br><em>build yourself</em>",
  lead:"JXMP Audio makes plugins for musicians and producers. Honest tools with an old soul that feel great to play and sound even better.",
  cta:"Plugin Collection ▸",h2:"Plugin Collection",sub:"// all our plugins in one place, more on the way",h3:"About us",
  about:"We are a small team building our own audio tools from the ground up. We want them fast, clear and inspiring. Our plugins are developed in the open on GitHub.",
- more:"GitHub ▸",dl:"Download ▸",wip:"In development",
+ more:"GitHub ▸",dl:"Download ▸",man:"Manual ▸",wip:"In development",
  tm:"All JXMP Audio plugins are original products, free of third-party trademarks and logos.",shot:"Preview coming soon",soon1:"In the works",soon2:"More plugins",soon3:"More tools are on the way."}};
 var PLUGINS=[
- {name:"JX808",type:"drums",image:"https://raw.githubusercontent.com/JXMP-Audio/JX808/main/docs/screenshots/front-panel.png",
+ {name:"JX808",id:"jx808",type:"drums",image:"https://raw.githubusercontent.com/JXMP-Audio/JX808/main/docs/screenshots/front-panel.png",
   link:"https://github.com/JXMP-Audio/JX808",download:"https://github.com/JXMP-Audio/JX808/releases/latest",
   cs:{tag:"Bicí automat",desc:"Rhythm Machine JX-808: analogově modelovaný bicí automat ve stylu klasických strojů z počátku osmdesátek. Jedenáct zvuků modelovaných podle analogových obvodů a panel, který vypadá i funguje jako hardware, bez jediného menu.",
    feats:["Krokový sekvencer: 16 rytmů A/B, rhythm tracky, intro a fill-in","Sync s DAW, MIDI programování a 808 basa přes MIDI","Přetažení patternu nebo tracku do DAW jako MIDI","VST3 a standalone pro Windows a Linux, zdarma"]},
   en:{tag:"Drum machine",desc:"Rhythm Machine JX-808: an analogue-modelled drum machine in the style of the classic early-eighties units. Eleven voices modelled on analogue circuits, and a panel that looks and works like hardware, without a single menu.",
    feats:["A step sequencer: 16 rhythms A/B, rhythm tracks, intro and fill-in","DAW sync, MIDI programming and an 808 bass over MIDI","Drag a pattern or track into your DAW as MIDI","VST3 and standalone for Windows and Linux, free"]}},
- {name:"PatchCore",type:"patch",image:"https://raw.githubusercontent.com/JXMP-Audio/PatchCore/main/docs/screenshots/patchcore-rack.png",link:"https://github.com/JXMP-Audio/PatchCore",download:"https://github.com/JXMP-Audio/PatchCore/releases/latest",
+ {name:"PatchCore",id:"patchcore",type:"patch",image:"https://raw.githubusercontent.com/JXMP-Audio/PatchCore/main/docs/screenshots/patchcore-rack.png",link:"https://github.com/JXMP-Audio/PatchCore",download:"https://github.com/JXMP-Audio/PatchCore/releases/latest",
   cs:{tag:"Modulární rack",desc:"Modulární syntezátor jako skutečný studiový rack. Základní moduly se propojují zepředu, naše moduly JXMP zezadu. Klávesou Tab rack otočíš a průchodka Patchbay propojí obě strany.",
    feats:["Rack se zadní stranou pro kabely (Tab)","Přes 25 vlastních modulů JXMP: oscilátory, filtr, obálky, sekvencery, bicí, scope, delay, chorus, reverb, mixážní konzole","JX-NEST: VST3 / CLAP / LV2 plugin přímo v patchi, parametry řízené CV, noty z gate a V/OCT","JX-SMPL: sampler s 16 sloty, editorem, obálkami a nahráváním","Editor (F4): piano roll pro celé songy, 8 stop na MIDI kanálech, smyčka, metronom, nahrávání z klávesnice, nápověda stupnice, import a export MIDI (.mid)","34 interaktivních lekcí (Learn) v šesti kategoriích: od prvního zvuku přes syntézu, rytmus a efekty po song v Editoru a pokročilé techniky (akordy, FM, sampler, plugin v patchi)","Standalone s nastavením zvukovky, VST3 PatchCore a PatchCore FX","Vychází z volného projektu Cardinal"]},
   en:{tag:"Modular rack",desc:"A modular synthesizer that works like a real studio rack. Basic modules patch on the front, our JXMP modules on the back. Press Tab to turn the rack around, and the Patchbay links both sides.",
@@ -186,6 +186,7 @@ function render(l){
   var a=document.createElement("div");a.className="card";
   var links=p.link?'<a href="'+p.link+'" target="_blank" rel="noopener">'+t.more+'</a>':'<span class="wip">'+t.wip+'</span>';
   if(p.download)links+='<a href="'+p.download+'" target="_blank" rel="noopener">'+t.dl+'</a>';
+  if(p.id)links+='<a href="manual.html?p='+p.id+'">'+t.man+'</a>';
   a.innerHTML='<div class="strip"><i></i><i></i><i></i><i></i></div><div class="shot">'+shot+'</div><div class="body"><h3>'+p.name+'<span class="tag">'+c.tag+'</span></h3><p>'+c.desc+'</p><ul>'+c.feats.map(function(f){return "<li>"+f+"</li>"}).join("")+'</ul><div class="more">'+links+'</div></div>';
   var im=a.querySelector(".shot img");
   if(im)im.onerror=function(){im.parentNode.innerHTML=placeholder(p,t)};

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JXMP Manuals</title>
+<link rel="icon" href="jxmp-audio-logo-warm.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+:root{--bg:#efe9db;--panel:#f7f2e6;--ink:#26231e;--muted:#6a6355;--red:#d8372a;--orange:#ee7b1f;--yellow:#f2c230;--cream:#f6efdc;--line:#26231e;--code:#e6dfcc;
+--head:"Space Grotesk",system-ui,sans-serif;--mono:"Space Mono","Courier New",monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1916;--panel:#26231f;--ink:#f1e9d4;--muted:#a79f8b;--line:#0c0b09;--code:#33302a}}
+:root[data-theme="dark"]{--bg:#1b1916;--panel:#26231f;--ink:#f1e9d4;--muted:#a79f8b;--line:#0c0b09;--code:#33302a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--head);line-height:1.65}
+a{color:var(--red)}
+.stripes{display:flex;height:6px}.stripes i{flex:1}
+.stripes i:nth-child(1){background:var(--red)}.stripes i:nth-child(2){background:var(--orange)}.stripes i:nth-child(3){background:var(--yellow)}.stripes i:nth-child(4){background:var(--cream)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--line);display:flex;align-items:center;gap:16px;padding:10px 16px;flex-wrap:wrap}
+header a.home{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:700;letter-spacing:.08em}
+header img{height:38px;width:38px;border-radius:50%}
+header select{font-family:var(--mono);font-size:.8rem;padding:5px 8px;border:2px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px 16px}
+nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-family:var(--mono);font-size:.78rem}
+nav.toc a{display:block;padding:3px 8px;border-left:3px solid transparent;color:var(--ink);text-decoration:none}
+nav.toc a.act{border-color:var(--red);font-weight:700}
+nav.toc a:hover{border-color:var(--orange)}
+article{background:var(--panel);border:2px solid var(--line);border-radius:14px;box-shadow:5px 5px 0 var(--line);padding:22px clamp(16px,4vw,40px);min-width:0}
+article img{max-width:100%;height:auto;border-radius:6px}
+article table{border-collapse:collapse;display:block;overflow-x:auto;margin:14px 0}
+article th,article td{border:1px solid var(--muted);padding:5px 9px;text-align:left;vertical-align:top}
+article code{font-family:var(--mono);background:var(--code);padding:1px 4px;border-radius:4px;font-size:.88em}
+article pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto}
+article pre code{padding:0;background:none}
+.msg{color:var(--muted);font-family:var(--mono)}
+@media (max-width:760px){.wrap{grid-template-columns:1fr}nav.toc{position:static;max-height:none}}
+</style>
+</head>
+<body>
+<div class="stripes"><i></i><i></i><i></i><i></i></div>
+<header>
+  <a class="home" href="index.html"><img src="jxmp-audio-logo-warm.png" alt="">JXMP MANUALS</a>
+  <select id="product" aria-label="Product"></select>
+</header>
+<div class="wrap">
+  <nav class="toc" id="toc"></nav>
+  <article id="doc"><p class="msg">Loading…</p></article>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+// Manuals are read live from each product's repository (catalog/products.json says where), so they are never stale.
+var CATALOG = "https://raw.githubusercontent.com/JXMP-Audio/JXMP-Center/main/catalog/products.json";
+var q = new URLSearchParams(location.search);
+var products = [], product = null;
+
+function raw(m, file) {
+  return "https://raw.githubusercontent.com/" + m.repo + "/" + m.branch + "/" + (m.dir ? m.dir + "/" : "") + file;
+}
+function link(id, page) {
+  return "manual.html?p=" + encodeURIComponent(id) + (page ? "&page=" + encodeURIComponent(page) : "");
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]; }); }
+
+// Links between manual pages stay on this site; images and other files come from the repository
+function fixLinks(root, m) {
+  root.querySelectorAll("img").forEach(function (img) {
+    var s = img.getAttribute("src") || "";
+    if (!/^[a-z]+:/i.test(s)) img.src = raw(m, s.replace(/^\.\//, ""));
+  });
+  root.querySelectorAll("a[href]").forEach(function (a) {
+    var h = a.getAttribute("href");
+    if (/^([a-z]+:|#)/i.test(h)) return;
+    var page = h.replace(/^\.\//, "").split("#")[0];
+    if (/\.md$/i.test(page) && page.indexOf("../") !== 0) a.href = link(product.id, page.replace(/\.md$/i, ""));
+    else a.href = "https://github.com/" + m.repo + "/blob/" + m.branch + "/" + (m.dir ? m.dir + "/" : "") + page;
+  });
+}
+
+function renderMermaid(root) {
+  // ```mermaid blocks come out of marked as <pre><code class="language-mermaid">
+  root.querySelectorAll("code.language-mermaid").forEach(function (c) {
+    var d = document.createElement("div");
+    d.className = "mermaid";
+    d.textContent = c.textContent;
+    c.parentNode.replaceWith(d);
+  });
+  if (window.mermaid) {
+    var dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    mermaid.initialize({startOnLoad: false, theme: dark ? "dark" : "neutral"});
+    mermaid.run({querySelector: "#doc .mermaid"}).catch(function () {});
+  }
+}
+
+function fetchText(url) {
+  return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status + " " + url); return r.text(); });
+}
+
+function show(page) {
+  var m = product.manual, doc = document.getElementById("doc");
+  var file = (page || m.index.replace(/\.md$/i, "")) + ".md";
+  doc.innerHTML = "<p class='msg'>Loading…</p>";
+  fetchText(raw(m, file)).then(function (md) {
+    doc.innerHTML = marked.parse(md);
+    fixLinks(doc, m);
+    renderMermaid(doc);
+    var h1 = doc.querySelector("h1");
+    document.title = (h1 ? h1.textContent + " · " : "") + product.name + " manual";
+    document.querySelectorAll("#toc a").forEach(function (a) { a.classList.toggle("act", a.dataset.page === (page || "")); });
+    if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+  }).catch(function (e) {
+    doc.innerHTML = "<p class='msg'>This page could not be loaded (" + esc(e.message) + ").</p>";
+  });
+}
+
+// The table of contents: the manual's index page and every page it links to
+function buildToc() {
+  var m = product.manual, toc = document.getElementById("toc");
+  toc.innerHTML = "<a data-page='' href='" + link(product.id) + "'>" + esc(product.name) + "</a>";
+  fetchText(raw(m, m.index)).then(function (md) {
+    var seen = {}, re = /\]\(\.?\/?([\w.-]+)\.md(#[^)]*)?\)/g, x, html = "";
+    var names = {};
+    var tok = /\[([^\]]+)\]\(\.?\/?([\w.-]+)\.md/g, t;
+    while ((t = tok.exec(md))) if (!names[t[2]]) names[t[2]] = t[1].replace(/[*`]/g, "");
+    while ((x = re.exec(md))) {
+      var p = x[1];
+      if (seen[p] || p.toLowerCase() === m.index.replace(/\.md$/i, "").toLowerCase()) continue;
+      seen[p] = 1;
+      html += "<a data-page='" + esc(p) + "' href='" + link(product.id, p) + "'>" + esc(names[p] || p) + "</a>";
+    }
+    toc.insertAdjacentHTML("beforeend", html);
+    show(q.get("page"));
+  }).catch(function () { show(q.get("page")); });
+}
+
+// On the website the catalog is published next to this page; from a checkout it is one folder up
+function loadCatalog(urls) {
+  return fetch(urls[0]).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    .catch(function () { if (urls.length > 1) return loadCatalog(urls.slice(1)); throw new Error("catalog"); });
+}
+loadCatalog(["catalog.json", "../catalog/products.json", CATALOG]).then(function (c) {
+  products = c.products.filter(function (p) { return p.manual; });
+  var sel = document.getElementById("product");
+  sel.innerHTML = products.map(function (p) { return "<option value='" + p.id + "'>" + esc(p.name) + "</option>"; }).join("");
+  product = products.filter(function (p) { return p.id === q.get("p"); })[0] || products[0];
+  sel.value = product.id;
+  sel.onchange = function () { location.href = link(sel.value); };
+  buildToc();
+}).catch(function () {
+  document.getElementById("doc").innerHTML = "<p class='msg'>The list of products could not be loaded.</p>";
+});
+</script>
+</body>
+</html>
