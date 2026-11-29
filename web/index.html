@@ -107,6 +107,9 @@ h2.in::after{transform:none}
 .lang button{transition:background .2s,color .2s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv,h2::after{opacity:1;transform:none}}
 @media (max-width:560px){nav a{margin-right:12px;font-size:.7rem}.logo span{display:none}}
+.btn2{background:var(--panel);color:var(--ink);margin-left:12px}
+.centerinfo{font-family:var(--mono);font-size:.76rem;margin-top:18px!important}
+@media (max-width:520px){.btn2{margin:12px 0 0}}
 </style>
 </head>
 <body>
@@ -124,6 +127,8 @@ h2.in::after{transform:none}
   <h1 data-i="h1" data-html></h1>
   <p data-i="lead"></p>
   <a href="#plugins" class="btn" data-i="cta"></a>
+  <a href="https://github.com/JXMP-Audio/JXMP-Center/releases/latest" class="btn btn2" target="_blank" rel="noopener" data-i="center"></a>
+  <p class="centerinfo" data-i="centerInfo"></p>
 </div>
 
 <section id="plugins">
@@ -146,13 +151,13 @@ var LOGO="jxmp-audio-logo-warm.png";
 /* ==== PLUGINY: image = obrázek (screenshoty JX808 jsou v jeho repu, docs/screenshots/),
    link = repozitář (prázdný = zatím neveřejný), download = stránka ke stažení ==== */
 var T={
-cs:{nav1:"Plugin Collection",nav2:"O nás",nav3:"Manuály",badge:"Audio pluginy",h1:"Zvuk, který<br>si <em>postavíš sám</em>",
+cs:{nav1:"Plugin Collection",nav2:"O nás",nav3:"Manuály",center:"JXMP Center ▸",centerInfo:"Aplikace, která naše programy a pluginy stáhne, nainstaluje, aktualizuje a nastaví. Windows a Linux (AppImage).",badge:"Audio pluginy",h1:"Zvuk, který<br>si <em>postavíš sám</em>",
  lead:"JXMP Audio vyrábí pluginy pro hudebníky a producenty. Poctivé nástroje se starou duší, které se dobře hrají a skvěle znějí.",
  cta:"Plugin Collection ▸",h2:"Plugin Collection",sub:"// naše pluginy na jednom místě, další přibývají",h3:"O nás",
  about:"Jsme malý tým, který staví vlastní audio nástroje od základu. Chceme, aby byly rychlé, přehledné a inspirativní. Naše pluginy vznikají otevřeně na GitHubu.",
  more:"GitHub ▸",dl:"Stáhnout ▸",man:"Manuál ▸",wip:"Ve vývoji",
  tm:"Všechny pluginy JXMP Audio jsou původní produkty, bez cizích ochranných známek a log.",shot:"Náhled brzy",soon1:"Ve výrobě",soon2:"Další pluginy",soon3:"Brzy přibude víc nástrojů."},
-en:{nav1:"Plugin Collection",nav2:"About",nav3:"Manuals",badge:"Audio plugins",h1:"Sound you<br><em>build yourself</em>",
+en:{nav1:"Plugin Collection",nav2:"About",nav3:"Manuals",center:"JXMP Center ▸",centerInfo:"The app that downloads, installs, updates and sets up our programs and plugins. Windows and Linux (AppImage).",badge:"Audio plugins",h1:"Sound you<br><em>build yourself</em>",
  lead:"JXMP Audio makes plugins for musicians and producers. Honest tools with an old soul that feel great to play and sound even better.",
  cta:"Plugin Collection ▸",h2:"Plugin Collection",sub:"// all our plugins in one place, more on the way",h3:"About us",
  about:"We are a small team building our own audio tools from the ground up. We want them fast, clear and inspiring. Our plugins are developed in the open on GitHub.",

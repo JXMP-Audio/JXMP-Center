@@ -16,3 +16,4 @@
 /app/dist/
 /app/target/
 /app/core/tests/
+/app/src-tauri/gen/

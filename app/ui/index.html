@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JXMP Center</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="stripes"><i></i><i></i><i></i><i></i></div>
+<header>
+  <div class="logo"><img src="logo.png" alt=""><span>JXMP<b>·</b>CENTER</span></div>
+  <div id="selfupdate" class="selfupdate" hidden></div>
+  <div class="lang"><button data-l="cs">CZ</button><button data-l="en">EN</button></div>
+</header>
+<div class="main">
+  <nav id="nav">
+    <a data-page="programs"></a>
+    <a data-page="plugins"></a>
+    <a data-page="news"></a>
+    <a data-page="manuals"></a>
+    <a data-page="sounds"></a>
+    <a data-page="diag"></a>
+    <a data-page="settings"></a>
+    <span class="ver" id="ver"></span>
+  </nav>
+  <main id="page"></main>
+</div>
+<section id="console" class="console closed">
+  <div class="bar">
+    <button id="ctoggle" class="ctoggle"></button>
+    <span id="cstatus" class="cstatus"></span>
+    <div class="progress" id="progress" hidden><i></i><span></span></div>
+    <span class="grow"></span>
+    <button id="ccopy"></button>
+    <button id="cfile"></button>
+    <button id="cclear"></button>
+  </div>
+  <pre id="clog"></pre>
+</section>
+<div id="modal" class="modal" hidden><div class="dialog" id="dialog"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,813 @@
+// JXMP Center: the window and the jobs. The core crate decides what to do; this file downloads, runs the
+// jobs in the background and streams their console lines and progress to the UI as events.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use jxmp_center_core::catalog::{current_platform, Catalog, Product};
+use jxmp_center_core::diag::{self, Finding};
+use jxmp_center_core::log::Level;
+use jxmp_center_core::ops::{self, Op, Outcome};
+use jxmp_center_core::places::Places;
+use jxmp_center_core::plan::{self, Choice, Group, InstallInput};
+use jxmp_center_core::receipt::{self, Receipt};
+use jxmp_center_core::release::{self, Asset, Release};
+use jxmp_center_core::{archive, elevate};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+const CATALOG_URL: &str = "https://raw.githubusercontent.com/JXMP-Audio/JXMP-Center/main/catalog/products.json";
+/// Used when the catalog cannot be downloaded (no internet): the one this version was built with
+const BUNDLED_CATALOG: &str = include_str!("../../../catalog/products.json");
+
+// ---- settings and folders of JXMP Center itself
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Settings {
+    /// "cs" | "en" | "" (the system's)
+    lang: String,
+    programs: Option<PathBuf>,
+    vst3: Option<PathBuf>,
+    clap: Option<PathBuf>,
+    check_on_start: bool,
+    /// Linux: Windows VST3 folders inside Wine prefixes that get the Windows build of our plugins too
+    wine_vst3: Vec<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { lang: String::new(), programs: None, vst3: None, clap: None, check_on_start: true, wine_vst3: vec![] }
+    }
+}
+
+fn config_dir() -> PathBuf {
+    dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("JXMP Center")
+}
+fn data_dir() -> PathBuf {
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("JXMP Center")
+}
+fn receipts_dir() -> PathBuf {
+    data_dir().join("installed")
+}
+fn work_dir() -> PathBuf {
+    data_dir().join("downloads")
+}
+fn log_file() -> PathBuf {
+    data_dir().join("logs").join("center.log")
+}
+
+fn load_settings() -> Settings {
+    fs::read_to_string(config_dir().join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn store_settings(s: &Settings) -> Result<(), String> {
+    fs::create_dir_all(config_dir()).map_err(|e| e.to_string())?;
+    fs::write(config_dir().join("settings.json"), serde_json::to_string_pretty(s).unwrap_or_default())
+        .map_err(|e| e.to_string())
+}
+
+fn places_for(s: &Settings) -> Places {
+    let mut p = Places::defaults();
+    if let Some(x) = &s.programs {
+        p.programs = x.clone();
+    }
+    if let Some(x) = &s.vst3 {
+        p.vst3 = x.clone();
+    }
+    if let Some(x) = &s.clap {
+        p.clap = x.clone();
+    }
+    p
+}
+
+fn lang(s: &Settings) -> String {
+    if s.lang == "cs" || s.lang == "en" {
+        return s.lang.clone();
+    }
+    let sys = std::env::var("LANG").unwrap_or_default().to_lowercase();
+    if sys.starts_with("cs") || sys.starts_with("sk") { "cs".into() } else { "en".into() }
+}
+
+// ---- shared state
+
+struct Shared {
+    http: reqwest::Client,
+    catalog: Mutex<Option<Catalog>>,
+    releases: Mutex<HashMap<String, (Instant, Vec<Release>)>>,
+    /// The product (or "settings") a job is running for; one job at a time
+    busy: Mutex<Option<String>>,
+    findings: Mutex<Vec<Finding>>,
+    /// Started as `--uninstall <id>` (Windows "Apps & features")
+    start_uninstall: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+struct LogEvent {
+    job: String,
+    level: Level,
+    text: String,
+}
+
+#[derive(Clone, Serialize)]
+struct ProgressEvent {
+    job: String,
+    file: String,
+    done: u64,
+    total: u64,
+}
+
+#[derive(Clone, Serialize)]
+struct DoneEvent {
+    job: String,
+    ok: bool,
+    error: Option<String>,
+}
+
+/// A console that shows each line in the UI and keeps it in the log file
+fn console(app: &AppHandle, job: &str) -> impl FnMut(Level, &str) + Send + 'static {
+    let app = app.clone();
+    let job = job.to_string();
+    let path = log_file();
+    if let Some(d) = path.parent() {
+        let _ = fs::create_dir_all(d);
+    }
+    // keep the file small: start over past 2 MB
+    if fs::metadata(&path).map(|m| m.len() > 2 << 20).unwrap_or(false) {
+        let _ = fs::remove_file(&path);
+    }
+    move |level, text| {
+        let _ = app.emit("log", LogEvent { job: job.clone(), level, text: text.to_string() });
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = writeln!(f, "{} [{job}] {level:?}: {text}", receipt::now());
+        }
+    }
+}
+
+fn tr<'a>(lang: &str, cs: &'a str, en: &'a str) -> &'a str {
+    if lang == "cs" { cs } else { en }
+}
+
+// ---- network
+
+async fn get_text(http: &reqwest::Client, url: &str) -> Result<String, String> {
+    http.get(url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?
+        .text()
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn fetch_catalog(state: &Shared, refresh: bool) -> Catalog {
+    if !refresh {
+        if let Some(c) = state.catalog.lock().unwrap().clone() {
+            return c;
+        }
+    }
+    let c = match get_text(&state.http, CATALOG_URL).await.and_then(|t| Catalog::parse(&t)) {
+        Ok(c) => c,
+        Err(_) => Catalog::parse(BUNDLED_CATALOG).expect("bundled catalog"),
+    };
+    *state.catalog.lock().unwrap() = Some(c.clone());
+    c
+}
+
+async fn fetch_releases(state: &Shared, repo: &str, refresh: bool) -> Result<Vec<Release>, String> {
+    if !refresh {
+        if let Some((t, r)) = state.releases.lock().unwrap().get(repo) {
+            if t.elapsed() < Duration::from_secs(600) {
+                return Ok(r.clone());
+            }
+        }
+    }
+    let text = get_text(&state.http, &release::list_url(repo)).await?;
+    let mut list: Vec<Release> = serde_json::from_str(&text).map_err(|e| format!("GitHub: {e}"))?;
+    list.retain(|r| !r.draft);
+    state.releases.lock().unwrap().insert(repo.to_string(), (Instant::now(), list.clone()));
+    Ok(list)
+}
+
+fn latest(list: &[Release]) -> Option<&Release> {
+    list.iter().find(|r| !r.prerelease)
+}
+
+fn mb(n: u64) -> String {
+    format!("{:.1} MB", n as f64 / 1_048_576.0)
+}
+
+/// Downloads with progress events and checks the sha256 GitHub publishes
+async fn download(app: &AppHandle, http: &reqwest::Client, job: &str, a: &Asset, to: &Path, log: &mut (dyn FnMut(Level, &str) + Send)) -> Result<(), String> {
+    log(Level::Step, &format!("Downloading {} ({})", a.name, mb(a.size)));
+    log(Level::Detail, &a.browser_download_url);
+    let mut resp = http
+        .get(&a.browser_download_url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("{}: {e}", a.name))?;
+    let total = resp.content_length().unwrap_or(a.size);
+    let mut f = fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let (mut done, started, mut shown) = (0u64, Instant::now(), Instant::now());
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("{}: {e}", a.name))? {
+        f.write_all(&chunk).map_err(|e| format!("{}: {e}", to.display()))?;
+        done += chunk.len() as u64;
+        if shown.elapsed() > Duration::from_millis(150) || done == total {
+            shown = Instant::now();
+            let _ = app.emit("progress", ProgressEvent { job: job.into(), file: a.name.clone(), done, total });
+        }
+    }
+    drop(f);
+    let secs = started.elapsed().as_secs_f64().max(0.001);
+    log(Level::Detail, &format!("{} in {:.1} s ({}/s)", mb(done), secs, mb((done as f64 / secs) as u64)));
+    if let Some(want) = a.sha256() {
+        let path = to.to_path_buf();
+        let got = tauri::async_runtime::spawn_blocking(move || archive::sha256_file(&path))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        if got != want.to_lowercase() {
+            return Err(format!("{}: the checksum does not match, the download is damaged", a.name));
+        }
+        log(Level::Ok, &format!("checksum OK (sha256 {}…)", &got[..12]));
+    }
+    Ok(())
+}
+
+// ---- jobs
+
+/// Runs a plan: steps that need admin rights through UAC (Windows), the rest as the user
+fn run_plan(ops: Vec<Op>, places: &Places, keep_going: bool, log: &mut dyn FnMut(Level, &str)) -> Outcome {
+    let (user, admin) = ops::split_admin(ops);
+    let mut out = Outcome::default();
+    if !admin.is_empty() {
+        if cfg!(windows) {
+            let exe = std::env::current_exe().unwrap_or_default();
+            let _ = fs::create_dir_all(work_dir());
+            out = elevate::run_elevated(&exe, admin, places, &work_dir(), log);
+            if !out.errors.is_empty() && !keep_going {
+                return out;
+            }
+        } else {
+            for op in &admin {
+                let e = format!("no permission to write: {}", op.describe());
+                log(Level::Error, &e);
+                out.errors.push(e);
+            }
+            if !keep_going {
+                return out;
+            }
+        }
+    }
+    let o = ops::execute(&user, places, keep_going, log);
+    out.created.extend(o.created);
+    out.removed.extend(o.removed);
+    out.errors.extend(o.errors);
+    out
+}
+
+struct Busy<'a>(&'a Shared);
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        *self.0.busy.lock().unwrap() = None;
+    }
+}
+
+fn claim<'a>(state: &'a Shared, job: &str) -> Result<Busy<'a>, String> {
+    let mut b = state.busy.lock().unwrap();
+    if let Some(other) = b.as_ref() {
+        return Err(format!("busy with {other}"));
+    }
+    *b = Some(job.to_string());
+    Ok(Busy(state))
+}
+
+fn finish(app: &AppHandle, job: &str, r: Result<(), String>) {
+    let _ = app.emit("done", DoneEvent { job: job.into(), ok: r.is_ok(), error: r.err() });
+}
+
+fn product_of(c: &Catalog, id: &str) -> Result<Product, String> {
+    c.product(id).cloned().ok_or_else(|| format!("unknown product {id}"))
+}
+
+async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<String>) -> Result<(), String> {
+    let settings = load_settings();
+    let lang = lang(&settings);
+    let places = places_for(&settings);
+    let mut log = console(app, id);
+    let catalog = fetch_catalog(state, false).await;
+    let product = product_of(&catalog, id)?;
+    let pname = current_platform();
+    let platform = release::platform_of(&product, pname)
+        .ok_or_else(|| tr(&lang, "Tento produkt pro tento systém zatím není", "Not available for this system yet").to_string())?
+        .clone();
+    log(Level::Step, &format!("{} {}", tr(&lang, "Hledám nejnovější verzi", "Looking for the newest version of"), product.name));
+    let list = fetch_releases(state, &product.repo, true).await?;
+    let rel = latest(&list).ok_or("no release")?.clone();
+    log(Level::Ok, &format!("{} {}", tr(&lang, "Verze", "Version"), rel.tag_name));
+    let assets = release::pick_assets(&platform, &rel, &components)?;
+
+    let work = work_dir().join(format!("{id}-{}", receipt::now()));
+    fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+    let result = async {
+        let mut downloaded = BTreeMap::new();
+        for (key, a) in &assets {
+            let to = work.join(&a.name);
+            download(app, &state.http, id, a, &to, &mut log).await?;
+            downloaded.insert(key.clone(), to);
+        }
+
+        // Linux: the Windows VST3 into Wine prefixes too
+        let wine: Vec<PathBuf> = settings.wine_vst3.iter().filter(|d| d.is_dir()).cloned().collect();
+        let wine_platform = product.platforms.get("windows").filter(|w| {
+            pname == "linux" && components.iter().any(|c| c == "vst3") && w.components.iter().any(|c| c.id == "vst3")
+        });
+        let mut wine_assets = BTreeMap::new();
+        if let (Some(w), false) = (wine_platform, wine.is_empty()) {
+            for (key, a) in release::pick_assets(w, &rel, &["vst3".to_string()])? {
+                let to = work.join(&a.name);
+                download(app, &state.http, id, &a, &to, &mut log).await?;
+                wine_assets.insert(key, to);
+            }
+        }
+
+        let previous = Receipt::load(&receipts_dir(), id);
+        let center_exe = std::env::current_exe().ok();
+        let work2 = work.clone();
+        let (product2, platform2, comps2, tag) = (product.clone(), platform.clone(), components.clone(), rel.tag_name.clone());
+        let names: Vec<String> = assets.values().map(|a| a.name.clone()).collect();
+        let wine_platform = wine_platform.cloned();
+        let lang2 = lang.clone();
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+            let lang = lang2;
+            log(Level::Step, tr(&lang, "Rozbaluji", "Unpacking"));
+            let mut unpacked = BTreeMap::new();
+            for (key, f) in &downloaded {
+                let dir = work2.join("unpacked").join(key);
+                archive::extract(f, &dir, &mut log)?;
+                unpacked.insert(key.clone(), dir);
+            }
+            let input = InstallInput {
+                product: &product2,
+                platform_name: pname,
+                platform: &platform2,
+                places: &places,
+                components: &comps2,
+                unpacked: &unpacked,
+                downloaded: &downloaded,
+                version: &tag,
+                center_exe: center_exe.as_deref(),
+                lang: &lang,
+                previous: previous.as_ref(),
+            };
+            let plan = plan::plan_install(&input)?;
+            log(Level::Step, &format!("{} ({} {})", tr(&lang, "Instaluji", "Installing"), plan.len(), tr(&lang, "kroků", "steps")));
+            let out = run_plan(plan, &places, false, &mut log);
+
+            let mut r = Receipt {
+                product: product2.id.clone(),
+                version: tag.clone(),
+                platform: pname.into(),
+                components: comps2.clone(),
+                assets: names,
+                installed_at: receipt::now(),
+                entries: vec![],
+            };
+            if !out.errors.is_empty() {
+                // keep what the old receipt had and is still there, so nothing is lost for uninstalling
+                if let Some(p) = &previous {
+                    r.version = p.version.clone();
+                    r.add(p.entries.iter().filter(|e| !out.removed.contains(&e.path)).cloned().collect());
+                }
+            }
+            r.add(out.created);
+
+            let mut errors = out.errors;
+            if let (Some(w), true) = (&wine_platform, errors.is_empty()) {
+                let mut wun = BTreeMap::new();
+                for (key, f) in &wine_assets {
+                    let dir = work2.join("unpacked-wine").join(key);
+                    archive::extract(f, &dir, &mut log)?;
+                    wun.insert(key.clone(), dir);
+                }
+                for dir in &wine {
+                    log(Level::Step, &format!("Wine: {}", dir.display()));
+                    let mut wp = places.clone();
+                    wp.vst3 = dir.clone();
+                    let vst3 = vec!["vst3".to_string()];
+                    let wi = InstallInput {
+                        product: &product2,
+                        platform_name: "windows",
+                        platform: w,
+                        places: &wp,
+                        components: &vst3,
+                        unpacked: &wun,
+                        downloaded: &wine_assets,
+                        version: &tag,
+                        center_exe: None,
+                        lang: &lang,
+                        previous: None,
+                    };
+                    let copies: Vec<Op> = plan::plan_install(&wi)?
+                        .into_iter()
+                        .filter_map(|o| match o {
+                            Op::Copy { from, to, kind, .. } => Some(Op::Copy { from, to, kind, component: "wine-vst3".into() }),
+                            _ => None,
+                        })
+                        .collect();
+                    let o = ops::execute(&copies, &wp, false, &mut log);
+                    r.add(o.created);
+                    errors.extend(o.errors);
+                }
+            }
+            r.save(&receipts_dir())?;
+            if errors.is_empty() {
+                log(Level::Ok, &format!("{} {} {}", product2.name, tag, tr(&lang, "je nainstalovaný", "is installed")));
+                Ok(())
+            } else {
+                Err(errors.join("; "))
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    .await;
+    let _ = fs::remove_dir_all(&work);
+    result
+}
+
+async fn uninstall_job(app: &AppHandle, state: &Shared, id: &str, choice: Choice) -> Result<(), String> {
+    let settings = load_settings();
+    let lang = lang(&settings);
+    let places = places_for(&settings);
+    let mut log = console(app, id);
+    let catalog = fetch_catalog(state, false).await;
+    let product = product_of(&catalog, id)?;
+    let r = Receipt::load(&receipts_dir(), id).ok_or_else(|| format!("{} is not installed", product.name))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        log(Level::Step, &format!("{} {}", tr(&lang, "Odinstalovávám", "Uninstalling"), product.name));
+        let plan = plan::plan_uninstall(&r, &product, &places, choice);
+        let out = run_plan(plan, &places, true, &mut log);
+        let mut left = r.clone();
+        left.entries.retain(|e| !out.removed.contains(&e.path));
+        let keeps_product = left.entries.iter().any(|e| {
+            matches!(e.kind, receipt::Kind::Program | receipt::Kind::Plugin) && Path::new(&e.path).exists()
+        });
+        if keeps_product {
+            left.save(&receipts_dir())?;
+        } else {
+            Receipt::delete(&receipts_dir(), &r.product);
+        }
+        if out.errors.is_empty() {
+            log(Level::Ok, &format!("{} {}", product.name, tr(&lang, "je odinstalovaný", "is uninstalled")));
+            Ok(())
+        } else {
+            Err(out.errors.join("; "))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// New folders: installed products move along, shortcuts are written again
+async fn settings_job(app: &AppHandle, state: &Shared, new: Settings) -> Result<(), String> {
+    let old = load_settings();
+    let (op, np) = (places_for(&old), places_for(&new));
+    let lang = lang(&new);
+    let mut log = console(app, "settings");
+    let catalog = fetch_catalog(state, false).await;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut errors = vec![];
+        if op != np {
+            for r in Receipt::load_all(&receipts_dir()) {
+                let moves = plan::plan_move(&r, &op, &np);
+                if moves.is_empty() {
+                    continue;
+                }
+                log(Level::Step, &format!("{} {}", tr(&lang, "Přesouvám", "Moving"), r.product));
+                let out = run_plan(moves.clone(), &np, false, &mut log);
+                if !out.errors.is_empty() {
+                    errors.extend(out.errors);
+                    continue;
+                }
+                let mut moved = plan::moved_receipt(&r, &moves);
+                if let (Some(p), Some(pl)) = (catalog.product(&r.product), catalog.product(&r.product).and_then(|p| p.platforms.get(&r.platform))) {
+                    let empty = BTreeMap::new();
+                    let exe = std::env::current_exe().ok();
+                    let input = InstallInput {
+                        product: p,
+                        platform_name: &r.platform,
+                        platform: pl,
+                        places: &np,
+                        components: &r.components,
+                        unpacked: &empty,
+                        downloaded: &empty,
+                        version: &r.version,
+                        center_exe: exe.as_deref(),
+                        lang: &lang,
+                        previous: None,
+                    };
+                    let out = run_plan(plan::plan_links(&input), &np, false, &mut log);
+                    moved.add(out.created);
+                    errors.extend(out.errors);
+                }
+                moved.save(&receipts_dir())?;
+            }
+        }
+        store_settings(&new)?;
+        log(Level::Ok, tr(&lang, "Nastavení uloženo", "Settings saved"));
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ---- commands
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Info {
+    version: String,
+    platform: String,
+    lang: String,
+    settings: Settings,
+    places: Places,
+    defaults: Places,
+    start_uninstall: Option<String>,
+    log_file: String,
+}
+
+#[tauri::command]
+fn info(app: AppHandle, state: State<'_, Shared>) -> Info {
+    let s = load_settings();
+    Info {
+        version: app.package_info().version.to_string(),
+        platform: current_platform().into(),
+        lang: lang(&s),
+        places: places_for(&s),
+        defaults: Places::defaults(),
+        settings: s,
+        start_uninstall: state.start_uninstall.clone(),
+        log_file: log_file().to_string_lossy().into_owned(),
+    }
+}
+
+#[tauri::command]
+async fn catalog(state: State<'_, Shared>, refresh: bool) -> Result<Catalog, String> {
+    Ok(fetch_catalog(&state, refresh).await)
+}
+
+#[tauri::command]
+async fn releases(state: State<'_, Shared>, repo: String, refresh: bool) -> Result<Vec<Release>, String> {
+    fetch_releases(&state, &repo, refresh).await
+}
+
+#[tauri::command]
+fn installed() -> Vec<Receipt> {
+    Receipt::load_all(&receipts_dir())
+}
+
+#[tauri::command]
+async fn install(app: AppHandle, state: State<'_, Shared>, product: String, components: Vec<String>) -> Result<(), String> {
+    let _busy = claim(&state, &product)?;
+    let r = install_job(&app, &state, &product, components).await;
+    if let Err(e) = &r {
+        console(&app, &product)(Level::Error, e);
+    }
+    finish(&app, &product, r.clone());
+    r
+}
+
+#[tauri::command]
+async fn uninstall_groups(state: State<'_, Shared>, product: String) -> Result<Vec<Group>, String> {
+    let s = load_settings();
+    let catalog = fetch_catalog(&state, false).await;
+    let p = product_of(&catalog, &product)?;
+    let r = Receipt::load(&receipts_dir(), &product).ok_or("not installed")?;
+    Ok(plan::uninstall_groups(&r, &p, &places_for(&s), &lang(&s)))
+}
+
+#[tauri::command]
+async fn uninstall(app: AppHandle, state: State<'_, Shared>, product: String, choice: Choice) -> Result<(), String> {
+    let _busy = claim(&state, &product)?;
+    let r = uninstall_job(&app, &state, &product, choice).await;
+    if let Err(e) = &r {
+        console(&app, &product)(Level::Error, e);
+    }
+    finish(&app, &product, r.clone());
+    r
+}
+
+#[tauri::command]
+async fn save_settings(app: AppHandle, state: State<'_, Shared>, settings: Settings) -> Result<(), String> {
+    let _busy = claim(&state, "settings")?;
+    let r = settings_job(&app, &state, settings).await;
+    if let Err(e) = &r {
+        console(&app, "settings")(Level::Error, e);
+    }
+    finish(&app, "settings", r.clone());
+    r
+}
+
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder()).await.ok()??;
+    picked.into_path().ok().map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn open_path(app: AppHandle, path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !url.starts_with("https://") {
+        return Err("only https links".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Starts an installed program
+#[tauri::command]
+async fn launch(state: State<'_, Shared>, product: String) -> Result<(), String> {
+    let s = load_settings();
+    let places = places_for(&s);
+    let catalog = fetch_catalog(&state, false).await;
+    let p = product_of(&catalog, &product)?;
+    let r = Receipt::load(&receipts_dir(), &product).ok_or("not installed")?;
+    let pl = p.platforms.get(&r.platform).ok_or("no platform")?;
+    let target = pl
+        .shortcuts
+        .iter()
+        .filter(|sc| r.components.iter().any(|c| c == sc.component()))
+        .map(|sc| places.expand(&sc.target, &p.id))
+        .find(|t| t.is_file())
+        .ok_or("the program file is missing, try Diagnostics")?;
+    let mut cmd = std::process::Command::new(&target);
+    if let Some(d) = target.parent() {
+        cmd.current_dir(d);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+#[tauri::command]
+async fn diagnose(state: State<'_, Shared>) -> Result<Vec<Finding>, String> {
+    let s = load_settings();
+    let places = places_for(&s);
+    let catalog = fetch_catalog(&state, false).await;
+    let receipts = Receipt::load_all(&receipts_dir());
+    let other = diag::other_vst3_dirs(&places);
+    let f = diag::diagnose(&catalog, &receipts, &places, current_platform(), &other);
+    *state.findings.lock().unwrap() = f.clone();
+    Ok(f)
+}
+
+#[tauri::command]
+async fn fix(app: AppHandle, state: State<'_, Shared>, index: usize) -> Result<(), String> {
+    let f = state.findings.lock().unwrap().get(index).cloned().ok_or("run the check again")?;
+    let _busy = claim(&state, "diagnostics")?;
+    let places = places_for(&load_settings());
+    let mut log = console(&app, "diagnostics");
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let out = run_plan(f.fix, &places, true, &mut log);
+        if out.errors.is_empty() { Ok(()) } else { Err(out.errors.join("; ")) }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    finish(&app, "diagnostics", r.clone());
+    r
+}
+
+/// VST3 folders of Wine prefixes on this computer (Cubase prefix, ~/.wine, StudioWine prefixes)
+#[tauri::command]
+fn find_wine_vst3() -> Vec<String> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let mut prefixes: Vec<PathBuf> = vec![home.join(".wine")];
+    for base in [home.clone(), dirs::data_dir().unwrap_or_default().join("studiowine")] {
+        for e in fs::read_dir(&base).into_iter().flatten().flatten() {
+            prefixes.push(e.path());
+            for sub in fs::read_dir(e.path()).into_iter().flatten().flatten() {
+                if sub.path().join("drive_c").is_dir() {
+                    prefixes.push(sub.path());
+                }
+            }
+        }
+    }
+    let mut out: Vec<String> = prefixes
+        .into_iter()
+        .map(|p| p.join("drive_c/Program Files/Common Files/VST3"))
+        .filter(|p| p.is_dir())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[tauri::command]
+fn read_log() -> String {
+    fs::read_to_string(log_file()).unwrap_or_default()
+}
+
+#[derive(Serialize)]
+struct SelfUpdate {
+    version: String,
+    notes: Option<String>,
+}
+
+#[tauri::command]
+async fn self_update_check(app: AppHandle) -> Result<Option<SelfUpdate>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let u = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    Ok(u.map(|u| SelfUpdate { version: u.version.clone(), notes: u.body.clone() }))
+}
+
+#[tauri::command]
+async fn self_update_install(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let mut log = console(&app, "center");
+    let Some(u) = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    log(Level::Step, &format!("JXMP Center {}", u.version));
+    let app2 = app.clone();
+    let mut done = 0u64;
+    u.download_and_install(
+        move |n, total| {
+            done += n as u64;
+            let _ = app2.emit("progress", ProgressEvent { job: "center".into(), file: "JXMP Center".into(), done, total: total.unwrap_or(0) });
+        },
+        || {},
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    log(Level::Ok, "restarting");
+    app.restart();
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = elevate::helper_main(&args) {
+        std::process::exit(code);
+    }
+    let start_uninstall = args.iter().position(|a| a == "--uninstall").and_then(|i| args.get(i + 1)).cloned();
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("JXMP-Center/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(15))
+        .build()
+        .expect("http client");
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Shared {
+            http,
+            catalog: Mutex::new(None),
+            releases: Mutex::new(HashMap::new()),
+            busy: Mutex::new(None),
+            findings: Mutex::new(vec![]),
+            start_uninstall,
+        })
+        .setup(|app| {
+            // leftovers of an install that was interrupted
+            let _ = fs::remove_dir_all(work_dir());
+            let _ = app.get_webview_window("main");
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            info,
+            catalog,
+            releases,
+            installed,
+            install,
+            uninstall_groups,
+            uninstall,
+            save_settings,
+            pick_folder,
+            open_path,
+            open_url,
+            launch,
+            diagnose,
+            fix,
+            find_wine_vst3,
+            read_log,
+            self_update_check,
+            self_update_install
+        ])
+        .run(tauri::generate_context!())
+        .expect("JXMP Center could not start");
+}
