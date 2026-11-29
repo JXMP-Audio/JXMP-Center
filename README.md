@@ -1,7 +1,9 @@
-# JXMP Audio — Plugin Collection
+# JXMP Center
 
-A collection of JXMP Audio virtual instruments and effects. Each plugin lives in its own repository and is
-included here as a git submodule, always pointing at its latest version. The JXMP Audio website is in `web/`.
+Everything from JXMP Audio in one place: the website (`web/`), the manuals of our programs and plugins, and
+**JXMP Center**, an app that downloads, installs, updates, sets up and uninstalls them (coming soon, Linux AppImage
+and Windows installer in Releases). Each product lives in its own repository; the plugins are included here as git
+submodules, always pointing at their latest version.
 
 ## Plugins
 
@@ -13,7 +15,7 @@ included here as a git submodule, always pointing at its latest version. The JXM
 ## Getting the code
 
 ```sh
-git clone --recurse-submodules git@github.com:JXMP-Audio/PluginCollection.git
+git clone --recurse-submodules git@github.com:JXMP-Audio/JXMP-Center.git
 ```
 
 Already cloned without submodules:
