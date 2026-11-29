@@ -122,8 +122,8 @@
       "status": "available",
       "repo": "JXMP-Audio/StudioWine",
       "description": {
-        "cs": "Spouští Windows DAW (Cubase a další) na Linuxu přes Wine, s nastaveným prostředím pro zvuk a pluginy.",
-        "en": "Runs Windows DAWs (Cubase and others) on Linux through Wine, with an environment set up for audio and plugins."
+        "cs": "Cubase na Linuxu: jeden AppImage, který připraví Wine prostředí se zvukem přes WineASIO a JACK a při prvním spuštění nabídne stažení Steinberg Download Assistant, ze kterého nainstalujete Cubase. Zvládne i další Windows hudební programy.",
+        "en": "Cubase on Linux: one AppImage that sets up a Wine environment with audio through WineASIO and JACK, and on first start offers to download the Steinberg Download Assistant to install Cubase from. Runs other Windows music software too."
       },
       "manual": { "repo": "JXMP-Audio/StudioWine", "branch": "master", "dir": "", "index": "README.md" },
       "platforms": {
@@ -135,12 +135,12 @@
           ],
           "shortcuts": [
             { "name": "StudioWine", "target": "{programs}/StudioWine/StudioWine.AppImage", "categories": "AudioVideo;Audio;Utility;",
-              "comment": { "cs": "Windows DAW na Linuxu", "en": "Windows DAWs on Linux" } }
+              "comment": { "cs": "Cubase a Windows hudební programy na Linuxu", "en": "Cubase and Windows music software on Linux" } }
           ]
         }
       },
       "userData": {
-        "linux": [ { "kind": "user", "path": "{data}/studiowine", "label": { "cs": "Nastavení a prefixy Wine", "en": "Settings and Wine prefixes" } } ]
+        "linux": [ { "kind": "user", "path": "{data}/studiowine", "label": { "cs": "Nastavení a Wine prostředí včetně v něm nainstalovaného Cubase, jeho projektů a pluginů", "en": "Settings and the Wine environment, including the Cubase installed in it, its projects and plugins" } } ]
       }
     }
   ]
