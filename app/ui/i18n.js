@@ -1,9 +1,9 @@
 // Texts of JXMP Center, Czech and English
 var I18N = {
 cs: {
-  programs: "Programy", plugins: "Pluginy", news: "Novinky", manuals: "Manuály a návody", sounds: "Zvuky a presety",
+  programs: "Programy", plugins: "Pluginy VST3", news: "Novinky", manuals: "Manuály a návody", sounds: "Zvuky a presety",
   diag: "Diagnostika", settings: "Nastavení",
-  programsSub: "// samostatné programy a nástroje", pluginsSub: "// pluginy VST3 do vaší DAW",
+  programsSub: "// samostatné aplikace (standalone): spouštíte je přímo, bez DAW", pluginsSub: "// pluginy, které otevřete uvnitř své DAW (Cubase, Reaper, Ardour, Bitwig…)",
   newsSub: "// nové verze našich produktů", manualsSub: "// manuály se načítají živě z repozitářů produktů",
   soundsSub: "// vaše presety, patche a zvuky", diagSub: "// kontrola instalace a oprava problémů",
   settingsSub: "// kam se instaluje a jak se Centrum chová",
@@ -31,19 +31,24 @@ cs: {
   f_programsHint: "Sem se instalují samostatné programy.",
   f_vst3Hint: "Na Windows je standardní C:\\Program Files\\Common Files\\VST3 (při instalaci se Windows zeptá na oprávnění).",
   change: "Změnit…", defaultBtn: "Výchozí", language: "Jazyk", sysLang: "Podle systému",
-  wine: "Wine (Windows DAW)", wineHint: "Do těchto složek se nainstaluje i Windows verze našich pluginů (např. pro Cubase přes StudioWine).",
-  find: "Najít", add: "Přidat…", remove: "Odebrat",
+  wine: "Pluginy pro Windows DAW ve Wine",
+  wineHint: "Používáte na Linuxu Windows DAW (např. Cubase přes StudioWine nebo Wine)? Ta linuxové pluginy nevidí, potřebuje jejich Windows verzi. Přidejte sem složku VST3 uvnitř Wine (např. ~/Cubase/drive_c/Program Files/Common Files/VST3) a JXMP Center do ní při každé instalaci a aktualizaci pluginu nakopíruje i jeho Windows verzi. Při odinstalaci ji zase smaže.",
+  wineNone: "Žádná složka: Windows verze pluginů se neinstalují.",
+  find: "Najít automaticky", add: "Přidat složku…", remove: "Odebrat",
   startCheck: "Při spuštění zkontrolovat aktualizace", save: "Uložit", saved: "Uloženo",
   moveNote: "Když změníte složku, nainstalované produkty se do ní přesunou a zástupci se upraví.",
   center: "JXMP Center", centerVer: "Verze", checkSelf: "Zkontrolovat aktualizaci Centra",
   selfNew: "Nová verze JXMP Center", selfInstall: "Aktualizovat a restartovat", selfNone: "Máte nejnovější verzi.",
   log: "Log", openLog: "Otevřít log",
-  updatesBadge: "aktualizace", notes: "Poznámky k verzi"
+  updatesBadge: "aktualizace", notes: "Poznámky k verzi",
+  alsoPlugin: "Také jako plugin VST3 do DAW ▸", alsoApp: "Také jako samostatná aplikace ▸",
+  partPlugin: "pluginy VST3", partApp: "samostatná aplikace",
+  unPart: "Smaže se jen tato část. Druhá část, nastavení a vaše data zůstanou."
 },
 en: {
-  programs: "Programs", plugins: "Plugins", news: "News", manuals: "Manuals & guides", sounds: "Sounds & presets",
+  programs: "Programs", plugins: "VST3 plugins", news: "News", manuals: "Manuals & guides", sounds: "Sounds & presets",
   diag: "Diagnostics", settings: "Settings",
-  programsSub: "// standalone programs and tools", pluginsSub: "// VST3 plugins for your DAW",
+  programsSub: "// standalone apps: you start them directly, no DAW needed", pluginsSub: "// plugins you open inside your DAW (Cubase, Reaper, Ardour, Bitwig…)",
   newsSub: "// new versions of our products", manualsSub: "// manuals are read live from each product's repository",
   soundsSub: "// your presets, patches and sounds", diagSub: "// check the installation and fix problems",
   settingsSub: "// where things go and how the Center behaves",
@@ -71,12 +76,17 @@ en: {
   f_programsHint: "Standalone programs are installed here.",
   f_vst3Hint: "On Windows the standard is C:\\Program Files\\Common Files\\VST3 (Windows asks for permission when installing).",
   change: "Change…", defaultBtn: "Default", language: "Language", sysLang: "System",
-  wine: "Wine (Windows DAWs)", wineHint: "The Windows build of our plugins is installed into these folders too (e.g. for Cubase through StudioWine).",
-  find: "Find", add: "Add…", remove: "Remove",
+  wine: "Plugins for Windows DAWs in Wine",
+  wineHint: "Do you run a Windows DAW on Linux (e.g. Cubase through StudioWine or Wine)? It cannot see Linux plugins, it needs their Windows version. Add the VST3 folder inside Wine here (e.g. ~/Cubase/drive_c/Program Files/Common Files/VST3) and JXMP Center copies the Windows version of our plugins into it on every install and update. Uninstalling removes it again.",
+  wineNone: "No folder: the Windows versions of the plugins are not installed.",
+  find: "Find automatically", add: "Add folder…", remove: "Remove",
   startCheck: "Check for updates on start", save: "Save", saved: "Saved",
   moveNote: "When you change a folder, installed products move there and their shortcuts are updated.",
   center: "JXMP Center", centerVer: "Version", checkSelf: "Check for a JXMP Center update",
   selfNew: "A new JXMP Center", selfInstall: "Update and restart", selfNone: "You have the newest version.",
   log: "Log", openLog: "Open log",
-  updatesBadge: "updates", notes: "Release notes"
+  updatesBadge: "updates", notes: "Release notes",
+  alsoPlugin: "Also as a VST3 plugin for your DAW ▸", alsoApp: "Also as a standalone app ▸",
+  partPlugin: "VST3 plugins", partApp: "standalone app",
+  unPart: "Only this part is deleted. The other part, the settings and your data stay."
 }};

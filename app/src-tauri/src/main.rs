@@ -460,6 +460,10 @@ async fn uninstall_job(app: &AppHandle, state: &Shared, id: &str, choice: Choice
         let out = run_plan(plan, &places, true, &mut log);
         let mut left = r.clone();
         left.entries.retain(|e| !out.removed.contains(&e.path));
+        // a part removed on its own (the app or the plugins): the receipt keeps only what is left
+        left.components.retain(|c| {
+            left.entries.iter().any(|e| &e.component == c && matches!(e.kind, receipt::Kind::Program | receipt::Kind::Plugin))
+        });
         let keeps_product = left.entries.iter().any(|e| {
             matches!(e.kind, receipt::Kind::Program | receipt::Kind::Plugin) && Path::new(&e.path).exists()
         });
