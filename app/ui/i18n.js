@@ -1,16 +1,16 @@
 // Texts of JXMP Center, Czech and English
 var I18N = {
 cs: {
-  programs: "Programy", plugins: "Pluginy VST3", news: "Novinky", manuals: "Manuály a návody", sounds: "Zvuky a presety",
+  instruments: "Nástroje", programs: "Programy", news: "Novinky", manuals: "Manuály a návody", sounds: "Zvuky a presety",
   diag: "Diagnostika", settings: "Nastavení",
-  programsSub: "// samostatné aplikace (standalone): spouštíte je přímo, bez DAW", pluginsSub: "// pluginy, které otevřete uvnitř své DAW (Cubase, Reaper, Ardour, Bitwig…)",
+  instrumentsSub: "// syntezátory a bicí automaty: každý jako plugin VST3 do vaší DAW i jako samostatná aplikace (standalone), nainstaluje se obojí nebo jen to, co zaškrtnete", programsSub: "// samostatné programy pro práci s hudbou",
   newsSub: "// nové verze našich produktů", manualsSub: "// manuály se načítají živě z repozitářů produktů",
   soundsSub: "// vaše presety, patche a zvuky", diagSub: "// kontrola instalace a oprava problémů",
   settingsSub: "// kam se instaluje a jak se Centrum chová",
-  kind_program: "Program", kind_plugin: "Plugin", kind_tool: "Nástroj",
+  kind_program: "Program", kind_plugin: "Plugin", kind_tool: "Utilita", kind_instrument: "Nástroj",
   notInstalled: "Nenainstalováno", installed: "Nainstalováno", updateTo: "Aktualizace", comingSoon: "Připravujeme",
   notHere: "Pro tento systém zatím není", checking: "Zjišťuji verzi…", offline: "Nelze zjistit nejnovější verzi",
-  install: "Instalovat", update: "Aktualizovat", reinstall: "Přeinstalovat", uninstall: "Odinstalovat…", launch: "Spustit",
+  install: "Instalovat", apply: "Použít výběr", update: "Aktualizovat", reinstall: "Přeinstalovat", uninstall: "Odinstalovat…", launch: "Spustit",
   manual: "Manuál", folder: "Složka", web: "GitHub",
   console: "Konzole", copy: "Kopírovat", logFile: "Celý log", clear: "Vyčistit", idle: "Připraveno",
   copied: "Zkopírováno", busy: "Probíhá jiná úloha, počkejte na její konec.",
@@ -40,22 +40,19 @@ cs: {
   center: "JXMP Center", centerVer: "Verze", checkSelf: "Zkontrolovat aktualizaci Centra",
   selfNew: "Nová verze JXMP Center", selfInstall: "Aktualizovat a restartovat", selfNone: "Máte nejnovější verzi.",
   log: "Log", openLog: "Otevřít log",
-  updatesBadge: "aktualizace", notes: "Poznámky k verzi",
-  alsoPlugin: "Také jako plugin VST3 do DAW ▸", alsoApp: "Také jako samostatná aplikace ▸",
-  partPlugin: "pluginy VST3", partApp: "samostatná aplikace",
-  unPart: "Smaže se jen tato část. Druhá část, nastavení a vaše data zůstanou."
+  updatesBadge: "aktualizace", notes: "Poznámky k verzi"
 },
 en: {
-  programs: "Programs", plugins: "VST3 plugins", news: "News", manuals: "Manuals & guides", sounds: "Sounds & presets",
+  instruments: "Instruments", programs: "Programs", news: "News", manuals: "Manuals & guides", sounds: "Sounds & presets",
   diag: "Diagnostics", settings: "Settings",
-  programsSub: "// standalone apps: you start them directly, no DAW needed", pluginsSub: "// plugins you open inside your DAW (Cubase, Reaper, Ardour, Bitwig…)",
+  instrumentsSub: "// synthesizers and drum machines: each as a VST3 plugin for your DAW and as a standalone app, installs both or only what you tick", programsSub: "// standalone programs for making music",
   newsSub: "// new versions of our products", manualsSub: "// manuals are read live from each product's repository",
   soundsSub: "// your presets, patches and sounds", diagSub: "// check the installation and fix problems",
   settingsSub: "// where things go and how the Center behaves",
-  kind_program: "Program", kind_plugin: "Plugin", kind_tool: "Tool",
+  kind_program: "Program", kind_plugin: "Plugin", kind_tool: "Utility", kind_instrument: "Instrument",
   notInstalled: "Not installed", installed: "Installed", updateTo: "Update", comingSoon: "Coming soon",
   notHere: "Not available for this system yet", checking: "Checking the version…", offline: "Cannot find the newest version",
-  install: "Install", update: "Update", reinstall: "Reinstall", uninstall: "Uninstall…", launch: "Launch",
+  install: "Install", apply: "Apply choice", update: "Update", reinstall: "Reinstall", uninstall: "Uninstall…", launch: "Launch",
   manual: "Manual", folder: "Folder", web: "GitHub",
   console: "Console", copy: "Copy", logFile: "Full log", clear: "Clear", idle: "Ready",
   copied: "Copied", busy: "Another job is running, wait for it to finish.",
@@ -85,8 +82,5 @@ en: {
   center: "JXMP Center", centerVer: "Version", checkSelf: "Check for a JXMP Center update",
   selfNew: "A new JXMP Center", selfInstall: "Update and restart", selfNone: "You have the newest version.",
   log: "Log", openLog: "Open log",
-  updatesBadge: "updates", notes: "Release notes",
-  alsoPlugin: "Also as a VST3 plugin for your DAW ▸", alsoApp: "Also as a standalone app ▸",
-  partPlugin: "VST3 plugins", partApp: "standalone app",
-  unPart: "Only this part is deleted. The other part, the settings and your data stay."
+  updatesBadge: "updates", notes: "Release notes"
 }};

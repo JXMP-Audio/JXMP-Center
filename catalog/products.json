@@ -5,7 +5,7 @@
     {
       "id": "patchcore",
       "name": "PatchCore",
-      "kind": "program",
+      "kind": "instrument",
       "status": "available",
       "repo": "JXMP-Audio/PatchCore",
             "screenshot": "https://raw.githubusercontent.com/JXMP-Audio/PatchCore/main/docs/screenshots/patchcore-rack.png",
@@ -19,9 +19,9 @@
           "asset": "^PatchCore-linux-x86_64-.*\\.tar\\.xz$",
           "root": "PatchCore",
           "components": [
-            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}/PatchCore",
+            { "id": "program", "label": { "cs": "Samostatná aplikace", "en": "Standalone app" }, "to": "{programs}/PatchCore",
               "items": ["PatchCore", "resources", "LICENSE", "LICENSES.md", "README.md"], "executable": ["PatchCore"] },
-            { "id": "vst3", "label": { "cs": "Pluginy VST3", "en": "VST3 plugins" }, "to": "{vst3}",
+            { "id": "vst3", "label": { "cs": "Plugin VST3 (PatchCore + PatchCore FX)", "en": "VST3 plugin (PatchCore + PatchCore FX)" }, "to": "{vst3}",
               "items": ["PatchCore.vst3", "PatchCoreFX.vst3"], "executable": ["*/Contents/x86_64-linux/*.so"] }
           ],
           "shortcuts": [
@@ -33,9 +33,9 @@
           "asset": "^PatchCore-windows-x86_64-.*\\.zip$",
           "root": "PatchCore",
           "components": [
-            { "id": "program", "label": { "cs": "Program", "en": "Program" }, "to": "{programs}\\PatchCore",
+            { "id": "program", "label": { "cs": "Samostatná aplikace", "en": "Standalone app" }, "to": "{programs}\\PatchCore",
               "items": ["PatchCore.exe", "resources", "LICENSE", "LICENSES.md", "README.md"] },
-            { "id": "vst3", "label": { "cs": "Pluginy VST3", "en": "VST3 plugins" }, "to": "{vst3}",
+            { "id": "vst3", "label": { "cs": "Plugin VST3 (PatchCore + PatchCore FX)", "en": "VST3 plugin (PatchCore + PatchCore FX)" }, "to": "{vst3}",
               "items": ["PatchCore.vst3", "PatchCoreFX.vst3"] }
           ],
           "shortcuts": [
@@ -58,7 +58,7 @@
     {
       "id": "jx808",
       "name": "JX808",
-      "kind": "plugin",
+      "kind": "instrument",
       "status": "available",
       "repo": "JXMP-Audio/JX808",
       "description": {
@@ -75,7 +75,7 @@
           "components": [
             { "id": "vst3", "asset": "vst3", "label": { "cs": "Plugin VST3", "en": "VST3 plugin" }, "to": "{vst3}", "items": ["JX808.vst3"],
               "executable": ["*/Contents/x86_64-linux/*.so"] },
-            { "id": "program", "asset": "standalone", "optional": true, "label": { "cs": "Samostatná aplikace", "en": "Standalone app" },
+            { "id": "program", "asset": "standalone", "label": { "cs": "Samostatná aplikace", "en": "Standalone app" },
               "to": "{programs}/JX808", "items": ["*"], "executable": ["JX808*"] }
           ],
           "shortcuts": [
@@ -90,7 +90,7 @@
           },
           "components": [
             { "id": "vst3", "asset": "vst3", "label": { "cs": "Plugin VST3", "en": "VST3 plugin" }, "to": "{vst3}", "items": ["JX808.vst3"] },
-            { "id": "program", "asset": "standalone", "optional": true, "label": { "cs": "Samostatná aplikace", "en": "Standalone app" },
+            { "id": "program", "asset": "standalone", "label": { "cs": "Samostatná aplikace", "en": "Standalone app" },
               "to": "{programs}\\JX808", "items": ["*"] }
           ],
           "shortcuts": [

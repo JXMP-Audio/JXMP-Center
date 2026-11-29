@@ -8,7 +8,7 @@ var invoke = TAURI ? TAURI.core.invoke : window.MOCK.invoke;
 var listen = TAURI ? TAURI.event.listen : window.MOCK.listen;
 
 var S = {
-  info: null, lang: "cs", catalog: null, installed: [], latest: {}, page: "programs",
+  info: null, lang: "cs", catalog: null, installed: [], latest: {}, page: "instruments",
   busy: null, findings: null, draft: null, man: {product: null, page: null}, news: null
 };
 
@@ -103,6 +103,13 @@ function loadLatest(refresh) {
     }).catch(function () { S.latest[p.id] = false; render(); });
   });
 }
+function updatesOn(page) {
+  if (page !== "instruments" && page !== "programs") return 0;
+  return S.installed.filter(function (r) {
+    var p = S.catalog.products.filter(function (x) { return x.id === r.product; })[0];
+    return p && pageOf(p) === page && S.latest[r.product] && S.latest[r.product] !== r.version;
+  }).length;
+}
 function updatesCount() {
   return S.installed.filter(function (r) { return S.latest[r.product] && S.latest[r.product] !== r.version; }).length;
 }
@@ -110,8 +117,8 @@ function updatesCount() {
 // ---- pages
 
 var pages = {
+  instruments: function () { return productsPage("instruments", "instrumentsSub"); },
   programs: function () { return productsPage("programs", "programsSub"); },
-  plugins: function () { return productsPage("plugins", "pluginsSub"); },
   news: newsPage, manuals: manualsPage, sounds: soundsPage, diag: diagPage, settings: settingsPage
 };
 
@@ -119,66 +126,64 @@ function head(titleKey, subKey) {
   return "<h1>" + esc(t(titleKey)) + "</h1><p class='sub'>" + esc(t(subKey)) + "</p>";
 }
 
-// Programs = standalone apps, Plugins = VST3 / CLAP. A product with both (PatchCore) is on both pages,
-// each card handling only its own part.
-var PLUGIN_COMPS = ["vst3", "clap"];
-function partOf(page, compId) { return (PLUGIN_COMPS.indexOf(compId) >= 0) === (page === "plugins"); }
-function pageComps(p, page) {
-  var pl = platformOf(p);
-  return pl ? pl.components.filter(function (c) { return partOf(page, c.id); }) : [];
-}
-function hasPart(p, page) {
-  var pl = p.platforms && (p.platforms[S.info.platform] || p.platforms.linux || p.platforms.windows);
-  if (!pl) return page === "programs" ? p.kind !== "plugin" : p.kind === "plugin";
-  return pl.components.some(function (c) { return partOf(page, c.id); });
-}
+// Instruments (PatchCore, JX808): a VST3 plugin and a standalone app, both by default.
+// Programs: everything else (Jxmpose, StudioWine).
+function pageOf(p) { return p.kind === "instrument" || p.kind === "plugin" ? "instruments" : "programs"; }
 
 function productsPage(page, subKey) {
-  var list = S.catalog.products.filter(function (p) { return hasPart(p, page); });
-  return head(page, subKey) + "<div class='grid'>" + list.map(function (p) { return card(p, page); }).join("") + "</div>";
+  var list = S.catalog.products.filter(function (p) { return pageOf(p) === page; });
+  return head(page, subKey) + "<div class='grid'>" + list.map(card).join("") + "</div>";
 }
 
-function card(p, page) {
+function card(p) {
   var pl = platformOf(p), r = receiptOf(p.id), latest = S.latest[p.id];
-  var comps = pageComps(p, page);
-  var mine = r ? comps.filter(function (c) { return r.components.indexOf(c.id) >= 0; }) : [];
-  var on = mine.length > 0;
-  var other = page === "plugins" ? "programs" : "plugins";
   var desc = p.description[S.lang] || p.description.en;
   var shot = p.screenshot ? "<div class='shot'><img src='" + esc(p.screenshot) + "' alt='' loading='lazy'></div>" : "";
-  var tag = page === "plugins" ? comps.map(function (c) { return c.id.toUpperCase(); }).join(" · ") || "VST3" : t("kind_" + (p.kind === "plugin" ? "program" : p.kind));
+  var tag = t("kind_" + p.kind);
+  if (pl && pageOf(p) === "instruments") tag = pl.components.map(function (c) { return c.id === "program" ? "Standalone" : c.id.toUpperCase(); })
+    .sort(function (a, b) { return (a === "Standalone") - (b === "Standalone"); }).join(" + ");
   var state, cls = "";
   if (p.status !== "available") state = t("comingSoon");
-  else if (!pl || !comps.length) state = t("notHere");
-  else if (on && latest && latest !== r.version) { state = t("updateTo") + ": " + r.version + " → " + latest; cls = "upd"; }
-  else if (on) { state = t("installed") + ": " + r.version; cls = "on"; }
+  else if (!pl) state = t("notHere");
+  else if (r && latest && latest !== r.version) { state = t("updateTo") + ": " + r.version + " → " + latest; cls = "upd"; }
+  else if (r) { state = t("installed") + ": " + r.version; cls = "on"; }
   else state = t("notInstalled") + (latest ? " · " + latest : latest === false ? " · " + t("offline") : " · " + t("checking"));
-  var html = "<div class='card' data-id='" + p.id + "' data-page='" + page + "'>" + shot + "<div class='body'>" +
+  var html = "<div class='card' data-id='" + p.id + "'>" + shot + "<div class='body'>" +
     "<h3>" + esc(p.name) + "<span class='tag'>" + esc(tag) + "</span></h3><p>" + esc(desc) + "</p>" +
     "<div class='state " + cls + "'>" + esc(state) + "</div>";
-  if (pl && comps.length) {
-    html += "<div class='comps'>" + comps.map(function (c) {
-      return "<span class='part'>✓ " + esc(c.label[S.lang] || c.label.en || c.id) + partFiles(c) + "</span>";
-    }).join("") + "</div>";
-    if (hasPart(p, other) && pageComps(p, other).length)
-      html += "<a class='also' data-go='" + other + "'>" + esc(t(page === "plugins" ? "alsoApp" : "alsoPlugin")) + "</a>";
+  if (pl) {
+    if (pl.components.length > 1) {
+      html += "<div class='comps'>" + pl.components.map(function (c) {
+        var on = r ? r.components.indexOf(c.id) >= 0 : !c.optional;
+        return "<label><input type='checkbox' data-comp='" + c.id + "'" + (on ? " checked" : "") + ">" +
+          esc(c.label[S.lang] || c.label.en || c.id) + "</label>";
+      }).join("") + "</div>";
+    }
     if (S.busy === p.id) html += "<div class='bar-in'><i></i></div>";
-    var main = !on ? "install" : (latest && latest !== r.version ? "update" : "reinstall");
+    var main = !r ? "install" : (latest && latest !== r.version ? "update" : "reinstall");
     var dis = S.busy ? " disabled" : "";
-    html += "<div class='acts'><button class='primary' data-act='install'" + dis + ">" + t(main) + "</button>";
-    if (on && page === "programs" && pl.shortcuts && pl.shortcuts.length) html += "<button data-act='launch'>" + t("launch") + "</button>";
+    html += "<div class='acts'><button class='primary' data-act='install' data-main='" + main + "'" + dis + ">" + t(main) + "</button>";
+    if (r && pl.shortcuts && pl.shortcuts.some(function (s) { return r.components.indexOf(s.component || "program") >= 0; }))
+      html += "<button data-act='launch'>" + t("launch") + "</button>";
     if (p.manual) html += "<button data-act='manual'>" + t("manual") + "</button>";
-    if (on) html += "<button class='danger' data-act='uninstall'" + dis + ">" + t("uninstall") + "</button>";
+    if (r) html += "<button class='danger' data-act='uninstall'" + dis + ">" + t("uninstall") + "</button>";
     html += "</div>";
   } else {
     html += "<div class='acts'><button data-act='github'>" + t("web") + "</button></div>";
   }
   return html + "</div></div>";
 }
-function partFiles(c) {
-  var names = c.items.filter(function (i) { return /\.(vst3|clap)$/.test(i); });
-  return names.length ? " <span class='meta'>(" + esc(names.join(", ")) + ")</span>" : "";
-}
+
+// Changing the ticks of an installed product: the button applies the new choice (a part can be added or removed)
+document.addEventListener("change", function (e) {
+  var box = e.target.closest("input[data-comp]");
+  if (!box) return;
+  var cardEl = box.closest(".card"), r = receiptOf(cardEl.dataset.id), b = $("button[data-act='install']", cardEl);
+  if (!r || !b) return;
+  var now = $$("input[data-comp]", cardEl).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.comp; });
+  var same = now.length === r.components.length && now.every(function (c) { return r.components.indexOf(c) >= 0; });
+  b.textContent = same ? t(b.dataset.main) : t("apply");
+});
 
 function onCardClick(e) {
   var b = e.target.closest("button[data-act]");
@@ -187,14 +192,13 @@ function onCardClick(e) {
   var p = S.catalog.products.filter(function (x) { return x.id === id; })[0];
   var act = b.dataset.act;
   if (act === "install") {
-    var r = receiptOf(id);
-    var comps = pageComps(p, cardEl.dataset.page).map(function (c) { return c.id; });
-    if (r) r.components.forEach(function (c) { if (comps.indexOf(c) < 0 && platformOf(p).components.some(function (x) { return x.id === c; })) comps.push(c); });
+    var comps = $$("input[data-comp]", cardEl).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.comp; });
+    if (!$$("input[data-comp]", cardEl).length) comps = platformOf(p).components.map(function (c) { return c.id; });
     if (!comps.length) return;
     startJob(id, "install", {product: id, components: comps});
   } else if (act === "launch") call("launch", {product: id});
   else if (act === "manual") { S.man = {product: id, page: null}; go("manuals"); }
-  else if (act === "uninstall") uninstallDialog(id, cardEl.dataset.page);
+  else if (act === "uninstall") uninstallDialog(id);
   else if (act === "github") call("open_url", {url: "https://github.com/" + p.repo});
 }
 
@@ -203,16 +207,10 @@ function onCardClick(e) {
 var CHOICE_KEY = {program: "program", plugin: "plugins", shortcut: "shortcuts", registry: "registry", settings: "settings", userData: "userData"};
 var USER_KINDS = ["settings", "userData"];
 
-function uninstallDialog(id, page) {
+function uninstallDialog(id) {
   var p = S.catalog.products.filter(function (x) { return x.id === id; })[0];
-  var r = receiptOf(id);
-  // other part still installed: only this part's files go, the settings and user data stay with the product
-  var keepsOther = page && r && r.components.some(function (c) { return !partOf(page, c); });
-  var kinds = page === "plugins" ? ["plugin"] : ["program", "shortcut"];
   call("uninstall_groups", {product: id}).then(function (groups) {
-    if (keepsOther) groups = groups.filter(function (g) { return kinds.indexOf(g.kind) >= 0; });
-    var what = page ? " (" + t(page === "plugins" ? "partPlugin" : "partApp") + ")" : "";
-    var html = "<h2>" + esc(t("unTitle") + " " + p.name + what) + "</h2><p class='hint'>" + esc(t(keepsOther ? "unPart" : "unSub")) + "</p>";
+    var html = "<h2>" + esc(t("unTitle") + " " + p.name) + "</h2><p class='hint'>" + esc(t("unSub")) + "</p>";
     if (!groups.length) html += "<p>" + esc(t("nothing")) + "</p>";
     groups.forEach(function (g) {
       var user = USER_KINDS.indexOf(g.kind) >= 0;
@@ -455,7 +453,8 @@ function render() {
   var n = updatesCount();
   $$("#nav a").forEach(function (a) {
     a.classList.toggle("act", a.dataset.page === S.page);
-    a.innerHTML = esc(t(a.dataset.page)) + (a.dataset.page === "programs" && n ? "<span class='badge'>" + n + "</span>" : "");
+    var k = updatesOn(a.dataset.page);
+    a.innerHTML = esc(t(a.dataset.page)) + (k ? "<span class='badge'>" + k + "</span>" : "");
   });
   $("#ver").textContent = "v" + S.info.version;
   $("#ctoggle").textContent = ($("#console").classList.contains("closed") ? "▸ " : "▾ ") + t("console");
@@ -480,8 +479,6 @@ $$(".lang button").forEach(function (b) {
   };
 });
 $("#page").addEventListener("click", function (e) {
-  var g = e.target.closest("[data-go]");
-  if (g) { go(g.dataset.go); return; }
   var x = e.target.closest("[data-man]");
   if (x) { S.man.page = x.dataset.man || null; render.force = true; render(); return; }
   var o = e.target.closest("[data-open]");
@@ -518,7 +515,7 @@ call("info").then(function (info) {
   if (S.info.settings.checkOnStart) checkSelf(false);
   if (S.info.startUninstall) {
     var p = S.catalog.products.filter(function (x) { return x.id === S.info.startUninstall; })[0];
-    if (p) { go(p.kind === "plugin" ? "plugins" : "programs"); uninstallDialog(p.id, null); }
+    if (p) { go(pageOf(p)); uninstallDialog(p.id); }
   }
 });
 })();
