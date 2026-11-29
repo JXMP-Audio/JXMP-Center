@@ -27,6 +27,49 @@ pub struct InstallInput<'a> {
     pub lang: &'a str,
     /// The receipt of the version installed now (an update replaces it)
     pub previous: Option<&'a Receipt>,
+    /// Folders chosen for this install: component → folder (empty = the receipt's or the default places)
+    pub locations: &'a BTreeMap<String, PathBuf>,
+}
+
+/// Where a component goes: next to an adopted file, the folder chosen now, the folder chosen at the first
+/// install, or the default place
+pub fn component_dir(i: &InstallInput, c: &crate::catalog::Component) -> PathBuf {
+    if let Some(dir) = i.previous.and_then(|p| p.adopted.get(&c.id)).and_then(|a| a.parent()) {
+        return dir.to_path_buf();
+    }
+    if let Some(d) = i.locations.get(&c.id).or_else(|| i.previous.and_then(|p| p.locations.get(&c.id))) {
+        return d.clone();
+    }
+    i.places.expand(&c.to, &i.product.id)
+}
+
+/// The file a shortcut starts, following the component to wherever it was installed
+pub fn shortcut_target(i: &InstallInput, sc: &crate::catalog::Shortcut) -> PathBuf {
+    let usual = i.places.expand(&sc.target, &i.product.id);
+    if let Some(a) = i.previous.and_then(|p| p.adopted.get(sc.component())) {
+        return a.clone();
+    }
+    match i.platform.components.iter().find(|c| c.id == sc.component()) {
+        Some(c) => {
+            let default_dir = i.places.expand(&c.to, &i.product.id);
+            match usual.strip_prefix(&default_dir) {
+                Ok(rest) => component_dir(i, c).join(rest),
+                Err(_) => usual,
+            }
+        }
+        None => usual,
+    }
+}
+
+/// The folders this install puts each component in (kept in the receipt)
+pub fn chosen_locations(i: &InstallInput) -> BTreeMap<String, PathBuf> {
+    i.platform
+        .components
+        .iter()
+        .filter(|c| i.components.contains(&c.id))
+        .filter(|c| i.locations.contains_key(&c.id) || i.previous.is_some_and(|p| p.locations.contains_key(&c.id)))
+        .map(|c| (c.id.clone(), component_dir(i, c)))
+        .collect()
 }
 
 fn kind_of(component: &str) -> Kind {
@@ -44,21 +87,24 @@ pub fn plan_install(i: &InstallInput) -> Result<Vec<Op>, String> {
     let id = &i.product.id;
     for c in i.platform.components.iter().filter(|c| i.components.contains(&c.id)) {
         let key = c.asset_key();
-        let to = i.places.expand(&c.to, id);
+        let adopted = i.previous.and_then(|p| p.adopted.get(&c.id));
+        let to = component_dir(i, c);
         let src_root = match i.unpacked.get(key) {
             Some(u) if i.platform.root.is_empty() => u.clone(),
             Some(u) => u.join(&i.platform.root),
             None => return Err(format!("{}: the file \"{key}\" was not downloaded", c.id)),
         };
-        let mut items: Vec<(PathBuf, String)> = vec![];
+        // (source, name it gets, name the catalog's patterns know it by)
+        let mut items: Vec<(PathBuf, String, String)> = vec![];
         for it in &c.items {
             if it == "$asset" {
                 let f = i.downloaded.get(key).ok_or_else(|| format!("{}: nothing downloaded", c.id))?;
-                let name = c
+                let usual = c
                     .rename
                     .clone()
                     .unwrap_or_else(|| f.file_name().unwrap_or_default().to_string_lossy().into_owned());
-                items.push((f.clone(), name));
+                let name = adopted.and_then(|a| a.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| usual.clone());
+                items.push((f.clone(), name, usual));
             } else if it == "*" {
                 let mut names: Vec<String> = fs::read_dir(&src_root)
                     .map_err(|e| format!("{}: {e}", src_root.display()))?
@@ -67,26 +113,32 @@ pub fn plan_install(i: &InstallInput) -> Result<Vec<Op>, String> {
                     .collect();
                 names.sort();
                 for n in names {
-                    items.push((src_root.join(&n), n));
+                    items.push((src_root.join(&n), n.clone(), n));
                 }
             } else {
                 let p = src_root.join(it);
                 if !p.exists() {
                     return Err(format!("the release has no {it} (looked in {})", src_root.display()));
                 }
-                items.push((p, it.clone()));
+                items.push((p, it.clone(), it.clone()));
             }
         }
-        for (from, name) in &items {
+        for (from, name, _) in &items {
             ops.push(Op::Copy { from: from.clone(), to: to.join(name), kind: kind_of(&c.id), component: c.id.clone() });
         }
         if !windows {
             for pat in &c.executable {
                 // the pattern's first segment names the copied item (or is a wildcard)
-                for (_, name) in &items {
-                    let first = pat.split('/').next().unwrap_or("");
-                    if crate::ops::glob_match(first, name) {
-                        ops.push(Op::Executable { item: to.join(name), pattern: pat.clone() });
+                for (_, name, usual) in &items {
+                    let mut parts = pat.splitn(2, '/');
+                    let first = parts.next().unwrap_or("");
+                    if crate::ops::glob_match(first, usual) {
+                        // the pattern, with its first segment naming the file as it is called here
+                        let pattern = match parts.next() {
+                            Some(rest) => format!("{name}/{rest}"),
+                            None => name.clone(),
+                        };
+                        ops.push(Op::Executable { item: to.join(name), pattern });
                     }
                 }
             }
@@ -114,6 +166,9 @@ pub fn plan_install(i: &InstallInput) -> Result<Vec<Op>, String> {
             if new_targets.contains(&e.path) {
                 continue;
             }
+            if e.kind == Kind::Shortcut && prev.adopted.contains_key(&e.component) {
+                continue;
+            }
             match e.kind {
                 Kind::Program | Kind::Plugin | Kind::Shortcut => {
                     ops.push(Op::Remove { path: PathBuf::from(&e.path), kind: e.kind })
@@ -133,8 +188,10 @@ pub fn plan_links(i: &InstallInput) -> Vec<Op> {
     let windows = i.platform_name == "windows";
     let id = &i.product.id;
     // shortcuts
-    for sc in i.platform.shortcuts.iter().filter(|s| i.components.iter().any(|c| c == s.component())) {
-        let target = i.places.expand(&sc.target, id);
+    // an adopted program keeps the menu entries it came with
+    let adopted = |c: &str| i.previous.is_some_and(|p| p.adopted.contains_key(c));
+    for sc in i.platform.shortcuts.iter().filter(|s| i.components.iter().any(|c| c == s.component()) && !adopted(s.component())) {
+        let target = shortcut_target(i, sc);
         let icon = sc.icon.as_ref().map(|x| {
             if x.contains('{') { i.places.expand(x, id).to_string_lossy().into_owned() } else { x.clone() }
         });
@@ -161,7 +218,7 @@ pub fn plan_links(i: &InstallInput) -> Vec<Op> {
             .components
             .iter()
             .find(|c| c.id == "program" && i.components.contains(&c.id))
-            .map(|c| i.places.expand(&c.to, id))
+            .map(|c| component_dir(i, c))
             .unwrap_or_else(|| i.places.vst3.clone());
         let mut values = vec![
             RegValue { name: "DisplayName".into(), data: i.product.name.clone(), dword: false },
@@ -283,6 +340,7 @@ pub fn plan_uninstall(receipt: &Receipt, product: &Product, places: &Places, cho
         .entries
         .iter()
         .filter(|e| choice.all(e.kind) && matches!(e.kind, Kind::Program | Kind::Shortcut))
+        .filter(|e| !receipt.adopted.contains_key(&e.component))
         .filter_map(|e| Path::new(&e.path).parent().map(Path::to_path_buf))
         .collect();
     parents.sort();

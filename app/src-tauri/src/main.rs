@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use jxmp_center_core::catalog::{current_platform, Catalog, Product};
+use jxmp_center_core::detect::{self, Detected};
 use jxmp_center_core::diag::{self, Finding};
 use jxmp_center_core::log::Level;
 use jxmp_center_core::ops::{self, Op, Outcome};
@@ -276,6 +277,25 @@ fn run_plan(ops: Vec<Op>, places: &Places, keep_going: bool, log: &mut dyn FnMut
     out
 }
 
+/// Replacing or deleting a program while it runs breaks it (StudioWine: also Cubase started from it)
+fn check_not_running(r: &Receipt, name: &str, lang: &str) -> Result<(), String> {
+    let mut paths: Vec<PathBuf> = r
+        .entries
+        .iter()
+        .filter(|e| e.kind == receipt::Kind::Program)
+        .map(|e| PathBuf::from(&e.path))
+        .collect();
+    paths.extend(r.adopted.values().cloned());
+    match detect::in_use(&paths) {
+        Some(p) => Err(format!(
+            "{name} {} ({p}). {}",
+            tr(lang, "právě běží", "is running"),
+            tr(lang, "Zavřete ho (a programy spuštěné z něj, např. Cubase) a zkuste to znovu.", "Close it (and programs started from it, e.g. Cubase) and try again.")
+        )),
+        None => Ok(()),
+    }
+}
+
 struct Busy<'a>(&'a Shared);
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
@@ -300,7 +320,7 @@ fn product_of(c: &Catalog, id: &str) -> Result<Product, String> {
     c.product(id).cloned().ok_or_else(|| format!("unknown product {id}"))
 }
 
-async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<String>) -> Result<(), String> {
+async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<String>, locations: BTreeMap<String, PathBuf>) -> Result<(), String> {
     let settings = load_settings();
     let lang = lang(&settings);
     let places = places_for(&settings);
@@ -316,6 +336,9 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
     let rel = latest(&list).ok_or("no release")?.clone();
     log(Level::Ok, &format!("{} {}", tr(&lang, "Verze", "Version"), rel.tag_name));
     let assets = release::pick_assets(&platform, &rel, &components)?;
+    if let Some(prev) = Receipt::load(&receipts_dir(), id) {
+        check_not_running(&prev, &product.name, &lang)?;
+    }
 
     let work = work_dir().join(format!("{id}-{}", receipt::now()));
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
@@ -369,8 +392,10 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
                 center_exe: center_exe.as_deref(),
                 lang: &lang,
                 previous: previous.as_ref(),
+                locations: &locations,
             };
             let plan = plan::plan_install(&input)?;
+            let chosen = plan::chosen_locations(&input);
             log(Level::Step, &format!("{} ({} {})", tr(&lang, "Instaluji", "Installing"), plan.len(), tr(&lang, "kroků", "steps")));
             let out = run_plan(plan, &places, false, &mut log);
 
@@ -382,7 +407,14 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
                 assets: names,
                 installed_at: receipt::now(),
                 entries: vec![],
+                adopted: BTreeMap::new(),
+                locations: chosen,
             };
+            if let Some(p) = &previous {
+                // a taken-over program stays where it was, with its own menu entries
+                r.adopted = p.adopted.iter().filter(|(c, _)| comps2.contains(c)).map(|(c, f)| (c.clone(), f.clone())).collect();
+                r.add(p.entries.iter().filter(|e| e.kind == receipt::Kind::Shortcut && r.adopted.contains_key(&e.component)).cloned().collect());
+            }
             if !out.errors.is_empty() {
                 // keep what the old receipt had and is still there, so nothing is lost for uninstalling
                 if let Some(p) = &previous {
@@ -417,6 +449,7 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
                         center_exe: None,
                         lang: &lang,
                         previous: None,
+                        locations: &BTreeMap::new(),
                     };
                     let copies: Vec<Op> = plan::plan_install(&wi)?
                         .into_iter()
@@ -454,6 +487,7 @@ async fn uninstall_job(app: &AppHandle, state: &Shared, id: &str, choice: Choice
     let catalog = fetch_catalog(state, false).await;
     let product = product_of(&catalog, id)?;
     let r = Receipt::load(&receipts_dir(), id).ok_or_else(|| format!("{} is not installed", product.name))?;
+    check_not_running(&r, &product.name, &lang)?;
     tauri::async_runtime::spawn_blocking(move || {
         log(Level::Step, &format!("{} {}", tr(&lang, "Odinstalovávám", "Uninstalling"), product.name));
         let plan = plan::plan_uninstall(&r, &product, &places, choice);
@@ -519,9 +553,12 @@ async fn settings_job(app: &AppHandle, state: &Shared, new: Settings) -> Result<
                         version: &r.version,
                         center_exe: exe.as_deref(),
                         lang: &lang,
-                        previous: None,
+                        // the receipt knows chosen folders and adopted files
+                        previous: Some(&moved),
+                        locations: &BTreeMap::new(),
                     };
-                    let out = run_plan(plan::plan_links(&input), &np, false, &mut log);
+                    let links = plan::plan_links(&input);
+                    let out = run_plan(links, &np, false, &mut log);
                     moved.add(out.created);
                     errors.extend(out.errors);
                 }
@@ -582,9 +619,15 @@ fn installed() -> Vec<Receipt> {
 }
 
 #[tauri::command]
-async fn install(app: AppHandle, state: State<'_, Shared>, product: String, components: Vec<String>) -> Result<(), String> {
+async fn install(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    product: String,
+    components: Vec<String>,
+    locations: Option<BTreeMap<String, PathBuf>>,
+) -> Result<(), String> {
     let _busy = claim(&state, &product)?;
-    let r = install_job(&app, &state, &product, components).await;
+    let r = install_job(&app, &state, &product, components, locations.unwrap_or_default()).await;
     if let Err(e) = &r {
         console(&app, &product)(Level::Error, e);
     }
@@ -654,11 +697,26 @@ async fn launch(state: State<'_, Shared>, product: String) -> Result<(), String>
     let p = product_of(&catalog, &product)?;
     let r = Receipt::load(&receipts_dir(), &product).ok_or("not installed")?;
     let pl = p.platforms.get(&r.platform).ok_or("no platform")?;
+    let empty = BTreeMap::new();
+    let input = InstallInput {
+        product: &p,
+        platform_name: &r.platform,
+        platform: pl,
+        places: &places,
+        components: &r.components,
+        unpacked: &empty,
+        downloaded: &empty,
+        version: &r.version,
+        center_exe: None,
+        lang: "en",
+        previous: Some(&r),
+        locations: &empty,
+    };
     let target = pl
         .shortcuts
         .iter()
         .filter(|sc| r.components.iter().any(|c| c == sc.component()))
-        .map(|sc| places.expand(&sc.target, &p.id))
+        .map(|sc| plan::shortcut_target(&input, sc))
         .find(|t| t.is_file())
         .ok_or("the program file is missing, try Diagnostics")?;
     let mut cmd = std::process::Command::new(&target);
@@ -720,6 +778,42 @@ fn find_wine_vst3() -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+/// Products on this computer that JXMP Center did not install, with their version where a file matches a release
+async fn detected(state: &Shared) -> Vec<Detected> {
+    let catalog = fetch_catalog(state, false).await;
+    let places = places_for(&load_settings());
+    let found = detect::detect(&catalog, &Receipt::load_all(&receipts_dir()), &places, current_platform());
+    let mut out = vec![];
+    for mut d in found {
+        if let (Some(file), Some(p)) = (d.adopted.values().next().cloned(), catalog.product(&d.product)) {
+            if let Ok(list) = fetch_releases(state, &p.repo, false).await {
+                d.version = tauri::async_runtime::spawn_blocking(move || detect::version_by_hash(&file, &list)).await.ok().flatten();
+            }
+        }
+        out.push(d);
+    }
+    out
+}
+
+#[tauri::command]
+async fn detect_installed(state: State<'_, Shared>) -> Result<Vec<Detected>, String> {
+    Ok(detected(&state).await)
+}
+
+/// Takes a product found on the computer over where it is (updates and uninstall then work on it)
+#[tauri::command]
+async fn adopt(app: AppHandle, state: State<'_, Shared>, product: String) -> Result<(), String> {
+    let d = detected(&state).await.into_iter().find(|d| d.product == product).ok_or("not found any more")?;
+    let mut log = console(&app, &product);
+    for e in &d.entries {
+        log(Level::Detail, &format!("{:?}: {}", e.kind, e.path));
+    }
+    let r = d.into_receipt(current_platform());
+    r.save(&receipts_dir())?;
+    log(Level::Ok, &format!("{product}: {}", if r.version.is_empty() { "?" } else { &r.version }));
+    Ok(())
 }
 
 #[tauri::command]
@@ -808,6 +902,8 @@ fn main() {
             diagnose,
             fix,
             find_wine_vst3,
+            detect_installed,
+            adopt,
             read_log,
             self_update_check,
             self_update_install

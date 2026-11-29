@@ -9,7 +9,7 @@ var listen = TAURI ? TAURI.event.listen : window.MOCK.listen;
 
 var S = {
   info: null, lang: "cs", catalog: null, installed: [], latest: {}, page: "instruments",
-  busy: null, findings: null, draft: null, man: {product: null, page: null}, news: null
+  busy: null, findings: null, detected: [], draft: null, man: {product: null, page: null}, news: null
 };
 
 function t(k) { return (I18N[S.lang] || I18N.en)[k] || I18N.en[k] || k; }
@@ -65,7 +65,7 @@ listen("done", function (e) {
   S.busy = null;
   $("#progress").hidden = true;
   log(e.payload.ok ? "ok" : "error", e.payload.ok ? "— " + t("done") + " —" : "— " + t("failed") + ": " + (e.payload.error || "") + " —");
-  refreshInstalled();
+  refreshAll();
 });
 
 function startJob(id, cmd, args) {
@@ -90,6 +90,11 @@ function expand(path, id) {
 }
 function refreshInstalled() {
   return call("installed").then(function (r) { S.installed = r; render(); });
+}
+function refreshAll() {
+  return refreshInstalled().then(function () {
+    return invoke("detect_installed").then(function (d) { S.detected = d; render(); }).catch(function () {});
+  });
 }
 function loadLatest(refresh) {
   (S.catalog.products || []).forEach(function (p) {
@@ -137,6 +142,7 @@ function productsPage(page, subKey) {
 
 function card(p) {
   var pl = platformOf(p), r = receiptOf(p.id), latest = S.latest[p.id];
+  var found = !r && S.detected.filter(function (d) { return d.product === p.id; })[0];
   var desc = p.description[S.lang] || p.description.en;
   var shot = p.screenshot ? "<div class='shot'><img src='" + esc(p.screenshot) + "' alt='' loading='lazy'></div>" : "";
   var tag = t("kind_" + p.kind);
@@ -145,8 +151,9 @@ function card(p) {
   var state, cls = "";
   if (p.status !== "available") state = t("comingSoon");
   else if (!pl) state = t("notHere");
-  else if (r && latest && latest !== r.version) { state = t("updateTo") + ": " + r.version + " → " + latest; cls = "upd"; }
-  else if (r) { state = t("installed") + ": " + r.version; cls = "on"; }
+  else if (r && latest && latest !== r.version) { state = t("updateTo") + ": " + (r.version || t("unknownVer")) + " → " + latest; cls = "upd"; }
+  else if (r) { state = t("installed") + ": " + (r.version || t("unknownVer")); cls = "on"; }
+  else if (found) { state = t("foundOutside") + " · " + (found.version || t("unknownVer")); cls = "found"; }
   else state = t("notInstalled") + (latest ? " · " + latest : latest === false ? " · " + t("offline") : " · " + t("checking"));
   var html = "<div class='card' data-id='" + p.id + "'>" + shot + "<div class='body'>" +
     "<h3>" + esc(p.name) + "<span class='tag'>" + esc(tag) + "</span></h3><p>" + esc(desc) + "</p>" +
@@ -159,10 +166,13 @@ function card(p) {
           esc(c.label[S.lang] || c.label.en || c.id) + "</label>";
       }).join("") + "</div>";
     }
+    if (found) html += "<div class='path'>" + found.entries.filter(function (e) { return e.kind !== "shortcut"; })
+      .map(function (e) { return esc(e.path); }).join("<br>") + "</div><p class='hint'>" + esc(t("adoptHint")) + "</p>";
     if (S.busy === p.id) html += "<div class='bar-in'><i></i></div>";
     var main = !r ? "install" : (latest && latest !== r.version ? "update" : "reinstall");
     var dis = S.busy ? " disabled" : "";
-    html += "<div class='acts'><button class='primary' data-act='install' data-main='" + main + "'" + dis + ">" + t(main) + "</button>";
+    html += "<div class='acts'>" + (found ? "<button class='primary' data-act='adopt'" + dis + ">" + t("adopt") + "</button>" : "") +
+      "<button" + (found ? "" : " class='primary'") + " data-act='install' data-main='" + main + "'" + dis + ">" + t(main) + "</button>";
     if (r && pl.shortcuts && pl.shortcuts.some(function (s) { return r.components.indexOf(s.component || "program") >= 0; }))
       html += "<button data-act='launch'>" + t("launch") + "</button>";
     if (p.manual) html += "<button data-act='manual'>" + t("manual") + "</button>";
@@ -195,8 +205,12 @@ function onCardClick(e) {
     var comps = $$("input[data-comp]", cardEl).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.comp; });
     if (!$$("input[data-comp]", cardEl).length) comps = platformOf(p).components.map(function (c) { return c.id; });
     if (!comps.length) return;
-    startJob(id, "install", {product: id, components: comps});
+    var rc = receiptOf(id);
+    var fresh = comps.filter(function (c) { return !rc || rc.components.indexOf(c) < 0; });
+    if (fresh.length) installDialog(p, comps, fresh);
+    else startJob(id, "install", {product: id, components: comps, locations: {}});
   } else if (act === "launch") call("launch", {product: id});
+  else if (act === "adopt") call("adopt", {product: id}).then(function () { openConsole(true); return refreshAll(); });
   else if (act === "manual") { S.man = {product: id, page: null}; go("manuals"); }
   else if (act === "uninstall") uninstallDialog(id);
   else if (act === "github") call("open_url", {url: "https://github.com/" + p.repo});
@@ -243,6 +257,48 @@ function uninstallDialog(id) {
     };
   });
 }
+// ---- install dialog: where each new part goes
+
+function defaultDir(p, c) {
+  var r = receiptOf(p.id);
+  return (r && r.locations && r.locations[c.id]) || expand(c.to, p.id);
+}
+/** A program goes into its own folder inside the one picked ("…/JXMP Audio" → "…/JXMP Audio/PatchCore") */
+function withSubfolder(c, picked) {
+  var m = c.to.match(/^\{\w+\}[\\/](.+)$/);
+  if (!m) return picked;
+  var sub = m[1], sep = S.info.platform === "windows" ? "\\" : "/";
+  var base = picked.replace(/[\\/]+$/, "");
+  return base.toLowerCase().endsWith(sub.toLowerCase()) ? base : base + sep + sub;
+}
+function installDialog(p, comps, fresh) {
+  var pl = platformOf(p), dirs = {};
+  var html = "<h2>" + esc(t("install") + " " + p.name) + "</h2><p class='hint'>" + esc(t("whereSub")) + "</p>";
+  pl.components.filter(function (c) { return fresh.indexOf(c.id) >= 0; }).forEach(function (c) {
+    dirs[c.id] = defaultDir(p, c);
+    html += "<div class='group'><label>" + esc(c.label[S.lang] || c.label.en) + "</label><div class='line'><input type='text' readonly data-dir='" +
+      c.id + "' value='" + esc(dirs[c.id]) + "' style='flex:1'><button data-pickdir='" + c.id + "'>" + t("change") + "</button></div>" +
+      (c.id === "vst3" ? "<p class='hint'>" + esc(t("vst3Where")) + "</p>" : "") + "</div>";
+  });
+  html += "<div class='acts'><button data-x='cancel'>" + t("cancel") + "</button><button class='primary' data-x='go'>" + t("install") + "</button></div>";
+  showModal(html);
+  $$("[data-pickdir]").forEach(function (b) {
+    b.onclick = function () {
+      var c = pl.components.filter(function (x) { return x.id === b.dataset.pickdir; })[0];
+      call("pick_folder").then(function (f) {
+        if (!f) return;
+        dirs[c.id] = withSubfolder(c, f);
+        $("input[data-dir='" + c.id + "']").value = dirs[c.id];
+      });
+    };
+  });
+  $("[data-x='cancel']").onclick = closeModal;
+  $("[data-x='go']").onclick = function () {
+    closeModal();
+    startJob(p.id, "install", {product: p.id, components: comps, locations: dirs});
+  };
+}
+
 function showModal(html) { $("#dialog").innerHTML = html; $("#modal").hidden = false; }
 function closeModal() { $("#modal").hidden = true; }
 $("#modal").onclick = function (e) { if (e.target.id === "modal") closeModal(); };
@@ -512,6 +568,7 @@ call("info").then(function (info) {
   S.installed = r;
   render();
   loadLatest(false);
+  invoke("detect_installed").then(function (d) { S.detected = d; render(); }).catch(function () {});
   if (S.info.settings.checkOnStart) checkSelf(false);
   if (S.info.startUninstall) {
     var p = S.catalog.products.filter(function (x) { return x.id === S.info.startUninstall; })[0];

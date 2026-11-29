@@ -45,6 +45,7 @@ h1::after{content:"";flex:1;height:6px;background:linear-gradient(90deg,var(--re
 .state{font-family:var(--mono);font-size:.78rem;display:flex;align-items:center;gap:8px}
 .state::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--muted)}
 .state.on::before{background:var(--green);box-shadow:0 0 6px var(--green)}
+.state.found::before{background:var(--yellow)}
 .state.upd::before{background:var(--orange);box-shadow:0 0 6px var(--orange)}
 .comps{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem}
 .comps label{display:flex;align-items:center;gap:6px;cursor:pointer}
@@ -110,4 +111,6 @@ select,input[type=text]{font-family:var(--mono);font-size:.8rem;padding:6px 8px;
 .group ul{margin:6px 0 0 26px;padding:0}
 .keep{display:flex;gap:8px;align-items:center;font-weight:700;margin:14px 0;padding:10px 12px;background:var(--code);border-radius:8px;cursor:pointer}
 .dialog .acts{justify-content:flex-end}
+.dialog .line{display:flex;gap:8px;align-items:center;margin-top:6px}
+.dialog .line input{flex:1;min-width:0}
 @media (max-width:760px){nav{width:150px}.man{grid-template-columns:1fr}.row{grid-template-columns:1fr}}

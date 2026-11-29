@@ -52,7 +52,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundles }}
+        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles ${{ matrix.bundles }}
       - name: Collect
         shell: bash
         run: |

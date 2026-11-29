@@ -40,7 +40,11 @@ cs: {
   center: "JXMP Center", centerVer: "Verze", checkSelf: "Zkontrolovat aktualizaci Centra",
   selfNew: "Nová verze JXMP Center", selfInstall: "Aktualizovat a restartovat", selfNone: "Máte nejnovější verzi.",
   log: "Log", openLog: "Otevřít log",
-  updatesBadge: "aktualizace", notes: "Poznámky k verzi"
+  updatesBadge: "aktualizace", notes: "Poznámky k verzi",
+  unknownVer: "verze neznámá", foundOutside: "Nalezeno mimo JXMP Center", adopt: "Převzít",
+  adoptHint: "Převzít = JXMP Center ho bude aktualizovat a odinstalovat tam, kde je. Nic se nepřesouvá ani nestahuje.",
+  whereSub: "Kam se má nainstalovat? Aktualizace pak půjdou na stejné místo.",
+  vst3Where: "DAW hledá pluginy VST3 ve standardní složce; jinou složku musíte v DAW přidat."
 },
 en: {
   instruments: "Instruments", programs: "Programs", news: "News", manuals: "Manuals & guides", sounds: "Sounds & presets",
@@ -82,5 +86,9 @@ en: {
   center: "JXMP Center", centerVer: "Version", checkSelf: "Check for a JXMP Center update",
   selfNew: "A new JXMP Center", selfInstall: "Update and restart", selfNone: "You have the newest version.",
   log: "Log", openLog: "Open log",
-  updatesBadge: "updates", notes: "Release notes"
+  updatesBadge: "updates", notes: "Release notes",
+  unknownVer: "version unknown", foundOutside: "Found outside JXMP Center", adopt: "Take over",
+  adoptHint: "Take over = JXMP Center updates and uninstalls it where it is. Nothing is moved or downloaded.",
+  whereSub: "Where should it go? Updates then go to the same place.",
+  vst3Where: "DAWs look for VST3 plugins in the standard folder; another folder has to be added in the DAW."
 }};

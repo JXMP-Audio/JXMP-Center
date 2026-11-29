@@ -1,6 +1,7 @@
 //! The install receipt: everything an install created, so uninstalling and moving are exact.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,13 @@ pub struct Receipt {
     /// Seconds since 1970
     pub installed_at: u64,
     pub entries: Vec<Entry>,
+    /// Taken over from an install made without JXMP Center: single-file components stay where they were
+    /// (component → the file), and their own menu entries are left alone on updates
+    #[serde(default)]
+    pub adopted: BTreeMap<String, PathBuf>,
+    /// Folders chosen at install time: component → folder (instead of the default places)
+    #[serde(default)]
+    pub locations: BTreeMap<String, PathBuf>,
 }
 
 impl Receipt {

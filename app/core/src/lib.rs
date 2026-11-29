@@ -3,6 +3,7 @@
 
 pub mod archive;
 pub mod catalog;
+pub mod detect;
 pub mod diag;
 pub mod elevate;
 pub mod log;

@@ -41,7 +41,14 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "perMachine",
+        "template": "windows/installer.nsi",
+        "startMenuFolder": "JXMP Audio",
+        "displayLanguageSelector": false,
+        "languages": [
+          "Czech",
+          "English"
+        ]
       }
     }
   },

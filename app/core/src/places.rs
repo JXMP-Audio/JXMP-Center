@@ -31,12 +31,14 @@ impl Places {
         let documents = dirs::document_dir().unwrap_or_else(|| home.join("Documents"));
         let desktop = dirs::desktop_dir().unwrap_or_else(|| home.join("Desktop"));
         if cfg!(windows) {
-            let local = dirs::data_local_dir().unwrap_or_else(|| data.clone());
+            let program_files = std::env::var_os("ProgramFiles")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
             let common = std::env::var_os("CommonProgramFiles")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from(r"C:\Program Files\Common Files"));
             Places {
-                programs: local.join("Programs").join("JXMP"),
+                programs: program_files.join("JXMP Audio"),
                 vst3: common.join("VST3"),
                 clap: common.join("CLAP"),
                 start_menu: data.join(r"Microsoft\Windows\Start Menu\Programs"),
@@ -49,7 +51,8 @@ impl Places {
             }
         } else {
             Places {
-                programs: data.join("JXMP"),
+                // a user's programs (no root needed); /opt can be chosen only if it is writable
+                programs: data.join("JXMP Audio"),
                 vst3: home.join(".vst3"),
                 clap: home.join(".clap"),
                 applications: data.join("applications"),
