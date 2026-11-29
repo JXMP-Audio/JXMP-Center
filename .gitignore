@@ -14,3 +14,5 @@
 /app/node_modules/
 /app/src-tauri/target/
 /app/dist/
+/app/target/
+/app/core/tests/

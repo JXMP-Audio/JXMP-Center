@@ -1,0 +1,333 @@
+//! Planning installs, updates, uninstalls and moves from the catalog and the receipt.
+
+use crate::catalog::{Platform, Product};
+use crate::ops::Op;
+use crate::places::Places;
+use crate::receipt::{Kind, Receipt};
+use crate::system::{self, RegValue};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub struct InstallInput<'a> {
+    pub product: &'a Product,
+    /// "linux" | "windows"
+    pub platform_name: &'a str,
+    pub platform: &'a Platform,
+    pub places: &'a Places,
+    pub components: &'a [String],
+    /// Asset key → the folder it was unpacked into
+    pub unpacked: &'a BTreeMap<String, PathBuf>,
+    /// Asset key → the downloaded file (for "$asset" items)
+    pub downloaded: &'a BTreeMap<String, PathBuf>,
+    pub version: &'a str,
+    /// The JXMP Center program, for the Windows "Uninstall" entry
+    pub center_exe: Option<&'a Path>,
+    pub lang: &'a str,
+    /// The receipt of the version installed now (an update replaces it)
+    pub previous: Option<&'a Receipt>,
+}
+
+fn kind_of(component: &str) -> Kind {
+    if component == "program" {
+        Kind::Program
+    } else {
+        Kind::Plugin
+    }
+}
+
+/// The steps that install the chosen components
+pub fn plan_install(i: &InstallInput) -> Result<Vec<Op>, String> {
+    let mut ops = vec![];
+    let windows = i.platform_name == "windows";
+    let id = &i.product.id;
+    for c in i.platform.components.iter().filter(|c| i.components.contains(&c.id)) {
+        let key = c.asset_key();
+        let to = i.places.expand(&c.to, id);
+        let src_root = match i.unpacked.get(key) {
+            Some(u) if i.platform.root.is_empty() => u.clone(),
+            Some(u) => u.join(&i.platform.root),
+            None => return Err(format!("{}: the file \"{key}\" was not downloaded", c.id)),
+        };
+        let mut items: Vec<(PathBuf, String)> = vec![];
+        for it in &c.items {
+            if it == "$asset" {
+                let f = i.downloaded.get(key).ok_or_else(|| format!("{}: nothing downloaded", c.id))?;
+                let name = c
+                    .rename
+                    .clone()
+                    .unwrap_or_else(|| f.file_name().unwrap_or_default().to_string_lossy().into_owned());
+                items.push((f.clone(), name));
+            } else if it == "*" {
+                let mut names: Vec<String> = fs::read_dir(&src_root)
+                    .map_err(|e| format!("{}: {e}", src_root.display()))?
+                    .flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                for n in names {
+                    items.push((src_root.join(&n), n));
+                }
+            } else {
+                let p = src_root.join(it);
+                if !p.exists() {
+                    return Err(format!("the release has no {it} (looked in {})", src_root.display()));
+                }
+                items.push((p, it.clone()));
+            }
+        }
+        for (from, name) in &items {
+            ops.push(Op::Copy { from: from.clone(), to: to.join(name), kind: kind_of(&c.id), component: c.id.clone() });
+        }
+        if !windows {
+            for pat in &c.executable {
+                // the pattern's first segment names the copied item (or is a wildcard)
+                for (_, name) in &items {
+                    let first = pat.split('/').next().unwrap_or("");
+                    if crate::ops::glob_match(first, name) {
+                        ops.push(Op::Executable { item: to.join(name), pattern: pat.clone() });
+                    }
+                }
+            }
+        }
+    }
+
+    // old bundles of this product
+    for l in &i.product.legacy {
+        let p = i.places.expand(l, id);
+        if p.exists() {
+            ops.push(Op::Remove { path: p, kind: Kind::Plugin });
+        }
+    }
+
+    ops.extend(plan_links(i));
+
+    // an update: whatever the old version had and the new one does not
+    if let Some(prev) = i.previous {
+        let new_targets: Vec<String> = ops
+            .iter()
+            .filter_map(|o| o.target().map(|t| t.to_string_lossy().into_owned()))
+            .chain(ops.iter().filter_map(|o| if let Op::RegSet { key, .. } = o { Some(key.clone()) } else { None }))
+            .collect();
+        for e in &prev.entries {
+            if new_targets.contains(&e.path) {
+                continue;
+            }
+            match e.kind {
+                Kind::Program | Kind::Plugin | Kind::Shortcut => {
+                    ops.push(Op::Remove { path: PathBuf::from(&e.path), kind: e.kind })
+                }
+                Kind::Registry => ops.push(Op::RegDelete { key: e.path.clone() }),
+                _ => {}
+            }
+        }
+    }
+    Ok(ops)
+}
+
+/// Shortcuts and (Windows) the "Apps & features" entry. Also used after a move: they point at the new place.
+/// Only `product`, `platform*`, `places`, `components`, `version`, `center_exe` and `lang` are read.
+pub fn plan_links(i: &InstallInput) -> Vec<Op> {
+    let mut ops = vec![];
+    let windows = i.platform_name == "windows";
+    let id = &i.product.id;
+    // shortcuts
+    for sc in i.platform.shortcuts.iter().filter(|s| i.components.iter().any(|c| c == s.component())) {
+        let target = i.places.expand(&sc.target, id);
+        let icon = sc.icon.as_ref().map(|x| {
+            if x.contains('{') { i.places.expand(x, id).to_string_lossy().into_owned() } else { x.clone() }
+        });
+        if windows {
+            if sc.start_menu.unwrap_or(true) {
+                let path = i.places.start_menu.join("JXMP Audio").join(format!("{}.lnk", sc.name));
+                ops.push(Op::Lnk { path, target: target.clone(), icon: icon.clone(), component: sc.component().into() });
+            }
+            if sc.desktop {
+                let path = i.places.desktop.join(format!("{}.lnk", sc.name));
+                ops.push(Op::Lnk { path, target: target.clone(), icon: icon.clone(), component: sc.component().into() });
+            }
+        } else {
+            let path = i.places.applications.join(format!("jxmp-{}-{}.desktop", id, system::slug(&sc.name)));
+            let text = system::desktop_file(id, sc, &target, icon.as_deref(), i.lang);
+            ops.push(Op::WriteFile { path, text, kind: Kind::Shortcut, component: sc.component().into() });
+        }
+    }
+
+    // Windows: an entry in "Apps & features" whose Uninstall opens JXMP Center
+    if windows {
+        let location = i
+            .platform
+            .components
+            .iter()
+            .find(|c| c.id == "program" && i.components.contains(&c.id))
+            .map(|c| i.places.expand(&c.to, id))
+            .unwrap_or_else(|| i.places.vst3.clone());
+        let mut values = vec![
+            RegValue { name: "DisplayName".into(), data: i.product.name.clone(), dword: false },
+            RegValue { name: "DisplayVersion".into(), data: i.version.into(), dword: false },
+            RegValue { name: "Publisher".into(), data: "JXMP Audio".into(), dword: false },
+            RegValue { name: "InstallLocation".into(), data: location.to_string_lossy().into_owned(), dword: false },
+            RegValue { name: "NoModify".into(), data: "1".into(), dword: true },
+            RegValue { name: "NoRepair".into(), data: "1".into(), dword: true },
+        ];
+        if let Some(exe) = i.center_exe {
+            values.push(RegValue {
+                name: "UninstallString".into(),
+                data: format!("\"{}\" --uninstall {id}", exe.display()),
+                dword: false,
+            });
+            values.push(RegValue { name: "DisplayIcon".into(), data: exe.to_string_lossy().into_owned(), dword: false });
+        }
+        ops.push(Op::RegSet { key: system::uninstall_key(id), values, component: "program".into() });
+    }
+
+    ops
+}
+
+/// What the user ticked in the uninstall dialog
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub program: bool,
+    pub plugins: bool,
+    pub shortcuts: bool,
+    pub registry: bool,
+    pub settings: bool,
+    pub user_data: bool,
+}
+
+impl Choice {
+    pub fn all(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Program => self.program,
+            Kind::Plugin => self.plugins,
+            Kind::Shortcut => self.shortcuts,
+            Kind::Registry => self.registry,
+            Kind::Settings => self.settings,
+            Kind::UserData => self.user_data,
+        }
+    }
+
+    /// Everything except the user's own settings and files
+    pub fn keep_user_data() -> Choice {
+        Choice { program: true, plugins: true, shortcuts: true, registry: true, settings: false, user_data: false }
+    }
+}
+
+/// One group in the uninstall dialog: what is there to delete
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Group {
+    pub kind: Kind,
+    /// Paths or registry keys that exist now
+    pub items: Vec<String>,
+    /// Labels from the catalog (user data)
+    pub labels: Vec<String>,
+}
+
+fn user_data(product: &Product, platform: &str, places: &Places, lang: &str) -> Vec<(Kind, PathBuf, String)> {
+    product
+        .user_data
+        .get(platform)
+        .into_iter()
+        .flatten()
+        .map(|u| {
+            let kind = if u.kind == "settings" { Kind::Settings } else { Kind::UserData };
+            (kind, places.expand(&u.path, &product.id), u.label.get(lang).to_string())
+        })
+        .collect()
+}
+
+/// What an uninstall could delete, grouped for the dialog
+pub fn uninstall_groups(receipt: &Receipt, product: &Product, places: &Places, lang: &str) -> Vec<Group> {
+    let mut groups: BTreeMap<Kind, Group> = BTreeMap::new();
+    for e in &receipt.entries {
+        let present = if e.kind == Kind::Registry { true } else { Path::new(&e.path).exists() };
+        if present {
+            groups
+                .entry(e.kind)
+                .or_insert_with(|| Group { kind: e.kind, items: vec![], labels: vec![] })
+                .items
+                .push(e.path.clone());
+        }
+    }
+    for (kind, path, label) in user_data(product, &receipt.platform, places, lang) {
+        if path.exists() {
+            let g = groups.entry(kind).or_insert_with(|| Group { kind, items: vec![], labels: vec![] });
+            g.items.push(path.to_string_lossy().into_owned());
+            g.labels.push(label);
+        }
+    }
+    groups.into_values().collect()
+}
+
+/// The steps that uninstall what was chosen
+pub fn plan_uninstall(receipt: &Receipt, product: &Product, places: &Places, choice: Choice) -> Vec<Op> {
+    let mut ops = vec![];
+    for e in &receipt.entries {
+        if !choice.all(e.kind) {
+            continue;
+        }
+        match e.kind {
+            Kind::Registry => ops.push(Op::RegDelete { key: e.path.clone() }),
+            k => ops.push(Op::Remove { path: PathBuf::from(&e.path), kind: k }),
+        }
+    }
+    for (kind, path, _) in user_data(product, &receipt.platform, places, "en") {
+        if choice.all(kind) {
+            ops.push(Op::Remove { path, kind });
+        }
+    }
+    // folders that were created for the product and are empty now
+    let mut parents: Vec<PathBuf> = receipt
+        .entries
+        .iter()
+        .filter(|e| choice.all(e.kind) && matches!(e.kind, Kind::Program | Kind::Shortcut))
+        .filter_map(|e| Path::new(&e.path).parent().map(Path::to_path_buf))
+        .collect();
+    parents.sort();
+    parents.dedup();
+    for p in parents {
+        if !places.protected().contains(&p.as_path()) {
+            ops.push(Op::RemoveIfEmpty { path: p });
+        }
+    }
+    ops
+}
+
+/// The steps that move an installed product after the user changed a folder: its files go along,
+/// shortcuts and the registry entry are written again for the new place.
+pub fn plan_move(receipt: &Receipt, old: &Places, new: &Places) -> Vec<Op> {
+    let roots = [(&old.programs, &new.programs), (&old.vst3, &new.vst3), (&old.clap, &new.clap)];
+    let mut ops = vec![];
+    for e in &receipt.entries {
+        if !matches!(e.kind, Kind::Program | Kind::Plugin) {
+            continue;
+        }
+        let p = Path::new(&e.path);
+        for (o, n) in roots {
+            if o != n {
+                if let Ok(rest) = p.strip_prefix(o) {
+                    ops.push(Op::Move { from: p.to_path_buf(), to: n.join(rest), kind: e.kind, component: e.component.clone() });
+                    break;
+                }
+            }
+        }
+    }
+    ops
+}
+
+/// After a move: the old receipt with its paths moved, shortcuts and registry left out (they are planned anew)
+pub fn moved_receipt(receipt: &Receipt, moves: &[Op]) -> Receipt {
+    let mut r = receipt.clone();
+    for e in &mut r.entries {
+        for m in moves {
+            if let Op::Move { from, to, .. } = m {
+                if Path::new(&e.path) == from.as_path() {
+                    e.path = to.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+    r
+}
