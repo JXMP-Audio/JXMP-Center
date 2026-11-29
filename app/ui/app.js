@@ -491,8 +491,9 @@ function onSettingsClick(e) {
   var b = e.target.closest("button");
   if (!b || !S.draft) return;
   var d = S.draft;
-  if (b.dataset.pick) call("pick_folder").then(function (p) { if (p) { d[b.dataset.pick] = p; render(); } });
-  else if (b.dataset.def) { d[b.dataset.def] = null; render(); }
+  // a folder applies at once: new installs default to it, installed products move along
+  if (b.dataset.pick) call("pick_folder").then(function (p) { if (p) { d[b.dataset.pick] = p; saveFolders(); } });
+  else if (b.dataset.def) { d[b.dataset.def] = null; saveFolders(); }
   else if (b.dataset.wrm) { d.wineVst3.splice(+b.dataset.wrm, 1); render(); }
   else if (b.dataset.wine === "find") call("find_wine_vst3").then(function (list) {
     list.forEach(function (w) { if (d.wineVst3.indexOf(w) < 0) d.wineVst3.push(w); }); render();
@@ -503,6 +504,20 @@ function onSettingsClick(e) {
     d.checkOnStart = $("#scheck").checked;
     startJob("settings", "save_settings", {settings: d}).then(reloadInfo);
   } else if (b.dataset.self) checkSelf(true);
+}
+
+function saveFolders() {
+  var keep = S.draft, saved = JSON.parse(JSON.stringify(S.info.settings));
+  ["programs", "vst3", "clap"].forEach(function (k) { saved[k] = keep[k]; });
+  render();
+  startJob("settings", "save_settings", {settings: saved}).then(function () {
+    return call("info").then(function (info) {
+      S.info = info; S.lang = info.lang;
+      // other unsaved changes on the page (language, start check, Wine folders) stay in the draft
+      ["programs", "vst3", "clap"].forEach(function (k) { keep[k] = info.settings[k]; });
+      render();
+    });
+  });
 }
 
 function reloadInfo() {

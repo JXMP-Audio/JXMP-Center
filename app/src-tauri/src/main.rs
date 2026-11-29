@@ -75,8 +75,31 @@ fn store_settings(s: &Settings) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn places_for(s: &Settings) -> Places {
+/// Windows: the folder JXMP Center was installed into (its installer writes uninstall.exe next to it).
+/// "…\JXMP Audio\JXMP Center" gives "…\JXMP Audio"; a folder picked without that name is used as it is.
+fn installed_programs_dir() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if !dir.join("uninstall.exe").is_file() {
+        return None;
+    }
+    let named = dir.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("JXMP Center")).unwrap_or(false);
+    Some(if named { dir.parent()?.to_path_buf() } else { dir })
+}
+
+/// The defaults: the system's folders, programs next to JXMP Center itself when it was installed elsewhere
+fn default_places() -> Places {
     let mut p = Places::defaults();
+    if let Some(d) = installed_programs_dir() {
+        p.programs = d;
+    }
+    p
+}
+
+fn places_for(s: &Settings) -> Places {
+    let mut p = default_places();
     if let Some(x) = &s.programs {
         p.programs = x.clone();
     }
@@ -549,6 +572,8 @@ async fn settings_job(app: &AppHandle, state: &Shared, new: Settings) -> Result<
     let catalog = fetch_catalog(state, false).await;
     tauri::async_runtime::spawn_blocking(move || {
         let mut errors = vec![];
+        // the new folders are the defaults from now on, even if moving something fails below
+        store_settings(&new)?;
         if op != np {
             for r in Receipt::load_all(&receipts_dir()) {
                 let moves = plan::plan_move(&r, &op, &np);
@@ -589,7 +614,6 @@ async fn settings_job(app: &AppHandle, state: &Shared, new: Settings) -> Result<
                 moved.save(&receipts_dir())?;
             }
         }
-        store_settings(&new)?;
         log(Level::Ok, tr(&lang, "Nastavení uloženo", "Settings saved"));
         if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
     })
@@ -620,7 +644,7 @@ fn info(app: AppHandle, state: State<'_, Shared>) -> Info {
         platform: current_platform().into(),
         lang: lang(&s),
         places: places_for(&s),
-        defaults: Places::defaults(),
+        defaults: default_places(),
         settings: s,
         start_uninstall: state.start_uninstall.clone(),
         log_file: log_file().to_string_lossy().into_owned(),
