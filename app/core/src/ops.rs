@@ -306,11 +306,10 @@ pub fn writable(dir: &Path) -> bool {
 pub fn split_admin(ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
     let mut user = vec![];
     let mut admin = vec![];
+    let locked = |t: &Path| !writable(t.parent().unwrap_or(t)) || (exists(t) && !writable(t));
     for op in ops {
-        let needs = op
-            .target()
-            .map(|t| !writable(t.parent().unwrap_or(t)) || (exists(t) && !writable(t)))
-            .unwrap_or(false);
+        // a move also deletes its source (moving out of Program Files needs admin rights too)
+        let needs = op.target().is_some_and(locked) || matches!(&op, Op::Move { from, .. } if locked(from));
         if needs { admin.push(op) } else { user.push(op) }
     }
     (user, admin)
