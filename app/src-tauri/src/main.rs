@@ -583,6 +583,15 @@ async fn settings_job(app: &AppHandle, state: &Shared, new: Settings) -> Result<
                 log(Level::Step, &format!("{} {}", tr(&lang, "Přesouvám", "Moving"), r.product));
                 let out = run_plan(moves.clone(), &np, false, &mut log);
                 if !out.errors.is_empty() {
+                    // the receipt follows the files that did move, so uninstall and updates still find them
+                    let done: Vec<Op> = moves
+                        .iter()
+                        .filter(|m| matches!(m, Op::Move { from, .. } if out.removed.contains(&from.to_string_lossy().into_owned())))
+                        .cloned()
+                        .collect();
+                    if !done.is_empty() {
+                        plan::moved_receipt(&r, &done).save(&receipts_dir())?;
+                    }
                     errors.extend(out.errors);
                     continue;
                 }
