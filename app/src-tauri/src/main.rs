@@ -86,7 +86,17 @@ fn installed_programs_dir() -> Option<PathBuf> {
         return None;
     }
     let named = dir.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("JXMP Center")).unwrap_or(false);
-    Some(if named { dir.parent()?.to_path_buf() } else { dir })
+    if !named {
+        return Some(dir);
+    }
+    let parent = dir.parent()?.to_path_buf();
+    // "D:\JXMP Center" or "C:\Program Files\JXMP Center": the products get their own "JXMP Audio" folder there,
+    // never land loose on a drive root or in Program Files
+    let is_root = parent.parent().is_none();
+    let is_program_files = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"].iter().any(|v| {
+        std::env::var_os(v).map(|p| PathBuf::from(p).as_path() == parent.as_path()).unwrap_or(false)
+    });
+    Some(if is_root || is_program_files { parent.join("JXMP Audio") } else { parent })
 }
 
 /// The defaults: the system's folders, programs next to JXMP Center itself when it was installed elsewhere
