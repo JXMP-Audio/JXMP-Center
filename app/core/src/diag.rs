@@ -67,10 +67,11 @@ fn files_matching(item: &Path, pattern: &str) -> Vec<PathBuf> {
 
 pub fn diagnose(catalog: &Catalog, receipts: &[Receipt], places: &Places, platform: &str, other_vst3: &[PathBuf]) -> Vec<Finding> {
     let mut out = vec![];
-    for (dir, what) in [(&places.programs, "programs"), (&places.vst3, "vst3")] {
+    for dir in [&places.programs, &places.vst3] {
         if !writable(dir) {
-            // Windows asks for admin rights when installing into Common Files, so that is only worth a note
-            let level = if cfg!(windows) && what == "vst3" { "info" } else { "error" };
+            // Windows asks for admin rights when installing into Program Files or Common Files (the default
+            // programs and VST3 folders), so that is only worth a note
+            let level = if cfg!(windows) { "info" } else { "error" };
             out.push(finding(level, "not-writable", "", dir, vec![]));
         }
     }
