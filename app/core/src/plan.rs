@@ -410,15 +410,26 @@ pub fn plan_move(receipt: &Receipt, old: &Places, new: &Places) -> Vec<Op> {
     ops
 }
 
-/// After a move: the old receipt with its paths moved, shortcuts and registry left out (they are planned anew)
+/// After a move: the old receipt with its paths moved, shortcuts and registry left out (they are planned anew).
+/// The folders chosen at install time and adopted files go along, else shortcuts and updates would still
+/// point at the old place.
 pub fn moved_receipt(receipt: &Receipt, moves: &[Op]) -> Receipt {
     let mut r = receipt.clone();
-    for e in &mut r.entries {
-        for m in moves {
-            if let Op::Move { from, to, .. } = m {
-                if Path::new(&e.path) == from.as_path() {
-                    e.path = to.to_string_lossy().into_owned();
-                }
+    for m in moves {
+        let Op::Move { from, to, component, .. } = m else { continue };
+        for e in &mut r.entries {
+            if Path::new(&e.path) == from.as_path() {
+                e.path = to.to_string_lossy().into_owned();
+            }
+        }
+        if let (Some(loc), Some(from_dir), Some(to_dir)) = (r.locations.get_mut(component), from.parent(), to.parent()) {
+            if loc.as_path() == from_dir {
+                *loc = to_dir.to_path_buf();
+            }
+        }
+        if let Some(a) = r.adopted.get_mut(component) {
+            if a == from {
+                *a = to.clone();
             }
         }
     }
