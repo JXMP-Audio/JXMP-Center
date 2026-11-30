@@ -468,6 +468,8 @@ async fn install_job(app: &AppHandle, state: &Shared, id: &str, components: Vec<
                 }
             }
             r.add(out.created);
+            // saved now too: a failing Wine step below must not lose what was just installed
+            r.save(&receipts_dir())?;
 
             let mut errors = out.errors;
             if let (Some(w), true) = (&wine_platform, errors.is_empty()) {
