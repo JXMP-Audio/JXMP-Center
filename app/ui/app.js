@@ -404,7 +404,7 @@ function loadManual(p) {
       var d = document.createElement("div"); d.className = "mermaid"; d.textContent = c.textContent; c.parentNode.replaceWith(d);
     });
     if (window.mermaid && $(".mermaid", doc)) {
-      mermaid.initialize({startOnLoad: false, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "neutral"});
+      mermaid.initialize({startOnLoad: false, theme: isDark() ? "dark" : "neutral"});
       mermaid.run({querySelector: "#mandoc .mermaid"}).catch(function () {});
     }
     var target = S.man.hash && document.getElementById(S.man.hash);
@@ -468,6 +468,10 @@ function settingsPage() {
     [["en", "English"], ["cs", "Čeština"]].map(function (l) {
       return "<option value='" + l[0] + "'" + ((d.lang || "en") === l[0] ? " selected" : "") + ">" + l[1] + "</option>";
     }).join("") + "</select></div></div>" +
+    "<div class='row'><div class='lbl'>" + t("theme") + "</div><div class='val'><select id='stheme'>" +
+    [["", t("themeSystem")], ["dark", t("themeDark")], ["light", t("themeLight")]].map(function (o) {
+      return "<option value='" + o[0] + "'" + ((d.theme || "") === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>";
+    }).join("") + "</select></div></div>" +
     folder("programs", "f_programsHint") + folder("vst3", "f_vst3Hint") + folder("clap") +
     "<p class='hint'>" + esc(t("moveNote")) + "</p>";
   if (S.info.platform === "linux") {
@@ -501,6 +505,7 @@ function onSettingsClick(e) {
   else if (b.dataset.wine === "add") call("pick_folder").then(function (p) { if (p && d.wineVst3.indexOf(p) < 0) { d.wineVst3.push(p); render(); } });
   else if (b.dataset.save) {
     d.lang = $("#slang").value;
+    d.theme = $("#stheme").value;
     d.checkOnStart = $("#scheck").checked;
     startJob("settings", "save_settings", {settings: d}).then(reloadInfo);
   } else if (b.dataset.self) checkSelf(true);
@@ -543,7 +548,27 @@ function checkSelf(manual) {
 
 function go(page) { S.page = page; render(); $("main").scrollTop = 0; }
 
+// Dark / light: the setting, else the system's mode read by the app (Windows registry: WebView2 does not
+// always report it), else what the web view says.
+function themeName() {
+  var pref = S.info && S.info.settings ? S.info.settings.theme : "";
+  if (pref === "dark" || pref === "light") return pref;
+  if (S.info && S.info.systemDark === true) return "dark";
+  if (S.info && S.info.systemDark === false) return "light";
+  return "";
+}
+function isDark() {
+  var n = themeName();
+  return n ? n === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+function applyTheme() {
+  var n = themeName();
+  if (n) document.documentElement.setAttribute("data-theme", n);
+  else document.documentElement.removeAttribute("data-theme");
+}
+
 function render() {
+  applyTheme();
   if (!S.info || !S.catalog) return;
   document.documentElement.lang = S.lang;
   $$(".lang button").forEach(function (b) { b.classList.toggle("act", b.dataset.l === S.lang); });

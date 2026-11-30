@@ -38,11 +38,13 @@ struct Settings {
     check_on_start: bool,
     /// Linux: Windows VST3 folders inside Wine prefixes that get the Windows build of our plugins too
     wine_vst3: Vec<PathBuf>,
+    /// "dark" | "light" | "" (the system's)
+    theme: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { lang: String::new(), programs: None, vst3: None, clap: None, check_on_start: true, wine_vst3: vec![] }
+        Settings { lang: String::new(), programs: None, vst3: None, clap: None, check_on_start: true, wine_vst3: vec![], theme: String::new() }
     }
 }
 
@@ -655,6 +657,8 @@ struct Info {
     defaults: Places,
     start_uninstall: Option<String>,
     log_file: String,
+    /// The system's colour mode when it can be read (Windows registry); None = let the web view decide
+    system_dark: Option<bool>,
 }
 
 #[tauri::command]
@@ -669,6 +673,36 @@ fn info(app: AppHandle, state: State<'_, Shared>) -> Info {
         settings: s,
         start_uninstall: state.start_uninstall.clone(),
         log_file: log_file().to_string_lossy().into_owned(),
+        system_dark: system_dark(),
+    }
+}
+
+/// Windows: "Choose your app mode" (AppsUseLightTheme). WebView2 does not always pass it on to
+/// prefers-color-scheme, so the page asks for it and the window frame follows it too.
+#[cfg(windows)]
+fn system_dark() -> Option<bool> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+        .ok()?;
+    let light: u32 = key.get_value("AppsUseLightTheme").ok()?;
+    Some(light == 0)
+}
+
+#[cfg(not(windows))]
+fn system_dark() -> Option<bool> {
+    None
+}
+
+/// Dark / light window frame (title bar) and web view colour scheme, from the setting or the system.
+fn apply_theme(app: &AppHandle, s: &Settings) {
+    let theme = match s.theme.as_str() {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => system_dark().map(|d| if d { tauri::Theme::Dark } else { tauri::Theme::Light }),
+    };
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_theme(theme);
     }
 }
 
@@ -727,7 +761,11 @@ async fn uninstall(app: AppHandle, state: State<'_, Shared>, product: String, ch
 #[tauri::command]
 async fn save_settings(app: AppHandle, state: State<'_, Shared>, settings: Settings) -> Result<(), String> {
     let _busy = claim(&state, "settings")?;
+    let theme_only = Settings { theme: settings.theme.clone(), ..Settings::default() };
     let r = settings_job(&app, &state, settings).await;
+    if r.is_ok() {
+        apply_theme(&app, &theme_only);
+    }
     if let Err(e) = &r {
         console(&app, "settings")(Level::Error, e);
     }
@@ -968,6 +1006,7 @@ fn main() {
         .setup(|app| {
             // leftovers of an install that was interrupted
             let _ = fs::remove_dir_all(work_dir());
+            apply_theme(app.handle(), &load_settings());
             // Debug builds only: JXMP_CENTER_EVAL=<file> runs the JavaScript written into that file in the window
             // (drives the UI in tests without touching the user's mouse); debug_out writes to <file>.out
             #[cfg(debug_assertions)]
