@@ -39,13 +39,15 @@ pub fn run_elevated(exe: &Path, ops: Vec<Op>, places: &Places, work: &Path, log:
         return fail(format!("{}: {e}", job.display()), log);
     }
     log(Level::Step, "Asking Windows for administrator rights (only for the VST3 folder)");
-    let q = |p: &Path| format!("'{}'", p.to_string_lossy().replace('\'', "''"));
+    // inside a PowerShell '…' string a ' is written '' (a user folder like C:\Users\O'Brien)
+    let esc = |p: &Path| p.to_string_lossy().replace('\'', "''");
+    let q = |p: &Path| format!("'{}'", esc(p));
     let script = format!(
         "$p=Start-Process -FilePath {} -ArgumentList @('{}', '\"{}\"', '\"{}\"') -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode",
         q(exe),
         HELPER_ARG,
-        job.display(),
-        report.display()
+        esc(&job),
+        esc(&report)
     );
     let status = crate::system::hidden(Command::new("powershell").args([
         "-NoProfile",
