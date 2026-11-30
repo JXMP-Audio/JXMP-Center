@@ -569,6 +569,8 @@ $("#nav").onclick = function (e) { var a = e.target.closest("a[data-page]"); if 
 $$(".lang button").forEach(function (b) {
   b.onclick = function () {
     S.lang = b.dataset.l;
+    // an open Settings page shows (and saves) the language from its draft
+    if (S.draft) S.draft.lang = S.lang;
     render();
     // remembered without a job: only the language changes
     var s = JSON.parse(JSON.stringify(S.info.settings)); s.lang = S.lang;
