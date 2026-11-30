@@ -111,8 +111,8 @@
       "status": "available",
       "repo": "JXMP-Audio/Jxmpose",
       "description": {
-        "cs": "DAW od JXMP Audio postavená na Ardouru: nahrávání, střih a mix zvuku i MIDI. Piano roll, editor bicích, notový zápis a Chord Pads, ladění zpěvu po notách (Edit Notes), loudness metr a deset vlastních pluginů (vokodér, harmonizér, auto-tune, looper, sampler …).",
-        "en": "The JXMP Audio DAW, built on Ardour: record, edit and mix audio and MIDI. Piano roll, drum editor, notation and Chord Pads, per-note vocal editing (Edit Notes), a loudness meter and ten bundled plugins (vocoder, harmonizer, auto-tune, looper, sampler …)."
+        "cs": "DAW od JXMP Audio postavená na Ardouru: nahrávání, střih a mix zvuku i MIDI. Piano roll, editor bicích, notový zápis a Chord Pads, ladění zpěvu po notách (Edit Notes), loudness metr a deset vlastních pluginů (vokodér, harmonizér, automatické ladění, looper, sampler …).",
+        "en": "The JXMP Audio DAW, built on Ardour: record, edit and mix audio and MIDI. Piano roll, drum editor, notation and Chord Pads, per-note vocal editing (Edit Notes), a loudness meter and ten bundled plugins (vocoder, harmonizer, pitch correction, looper, sampler …)."
       },
       "screenshot": "https://raw.githubusercontent.com/JXMP-Audio/Jxmpose/master/docs/manual/images/editor.png",
       "manual": { "repo": "JXMP-Audio/Jxmpose", "branch": "master", "dir": "docs/manual", "index": "README.md" },
@@ -151,7 +151,7 @@
       "status": "available",
       "repo": "JXMP-Audio/StudioWine",
       "description": {
-        "cs": "Cubase na Linuxu: jeden AppImage, který připraví Wine prostředí se zvukem přes WineASIO a JACK a při prvním spuštění nabídne stažení Steinberg Download Assistant, ze kterého nainstalujete Cubase. Zvládne i další Windows hudební programy.",
+        "cs": "Cubase na Linuxu: jeden AppImage, který připraví prostředí Wine se zvukem přes WineASIO a JACK a při prvním spuštění nabídne stažení Steinberg Download Assistant, ze kterého nainstalujete Cubase. Zvládne i další hudební programy pro Windows.",
         "en": "Cubase on Linux: one AppImage that sets up a Wine environment with audio through WineASIO and JACK, and on first start offers to download the Steinberg Download Assistant to install Cubase from. Runs other Windows music software too."
       },
       "manual": { "repo": "JXMP-Audio/StudioWine", "branch": "master", "dir": "", "index": "README.md" },
@@ -164,12 +164,12 @@
           ],
           "shortcuts": [
             { "name": "StudioWine", "target": "{programs}/StudioWine/StudioWine.AppImage", "categories": "AudioVideo;Audio;Utility;",
-              "comment": { "cs": "Cubase a Windows hudební programy na Linuxu", "en": "Cubase and Windows music software on Linux" } }
+              "comment": { "cs": "Cubase a hudební programy pro Windows na Linuxu", "en": "Cubase and Windows music software on Linux" } }
           ]
         }
       },
       "userData": {
-        "linux": [ { "kind": "user", "path": "{data}/studiowine", "label": { "cs": "Nastavení a Wine prostředí včetně v něm nainstalovaného Cubase, jeho projektů a pluginů", "en": "Settings and the Wine environment, including the Cubase installed in it, its projects and plugins" } } ]
+        "linux": [ { "kind": "user", "path": "{data}/studiowine", "label": { "cs": "Nastavení a prostředí Wine včetně v něm nainstalovaného Cubase, jeho projektů a pluginů", "en": "Settings and the Wine environment, including the Cubase installed in it, its projects and plugins" } } ]
       }
     }
   ]
