@@ -21,5 +21,5 @@
 # local working area: test prefixes, sandboxes, downloads, tools
 /local/
 
-# JX-GAIN: plans and research (local; the plugin code will get its own repo)
-/JX-GAIN/
+# JX-RADAR (folder was JX-GAIN): plans and research (local; the plugin code will get its own repo)
+/JX-RADAR/
