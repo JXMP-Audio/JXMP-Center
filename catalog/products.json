@@ -10,8 +10,8 @@
       "repo": "JXMP-Audio/PatchCore",
             "screenshot": "https://raw.githubusercontent.com/JXMP-Audio/PatchCore/main/docs/screenshots/patchcore-rack.png",
       "description": {
-        "cs": "Modulární syntezátor jako studiový rack: přes 25 modulů JXMP, Mixer, Editor písní a 34 interaktivních lekcí. Samostatný program i VST3 (PatchCore a PatchCore FX).",
-        "en": "A modular synthesizer laid out like a studio rack: 25+ JXMP modules, a Mixer, a song Editor and 34 interactive lessons. Standalone and VST3 (PatchCore and PatchCore FX)."
+        "cs": "Modulární syntezátor jako studiový rack: přes 40 modulů JXMP, Mixer, Editor písní a 34 interaktivních lekcí. Samostatný program i VST3 (PatchCore a PatchCore FX).",
+        "en": "A modular synthesizer laid out like a studio rack: 40+ JXMP modules, a Mixer, a song Editor and 34 interactive lessons. Standalone and VST3 (PatchCore and PatchCore FX)."
       },
       "manual": { "repo": "JXMP-Audio/PatchCore", "branch": "main", "dir": "docs/manual", "index": "README.md" },
       "platforms": {

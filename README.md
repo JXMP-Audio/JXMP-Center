@@ -10,7 +10,7 @@ submodules, always pointing at their latest version.
 | Plugin | Type | Description | Repository |
 | --- | --- | --- | --- |
 | [JX808](JX808/) | Instrument (HISE) | Rhythm Machine JX-808, an analogue-modelled vintage drum machine: hardware-style panel, DAW sync, MIDI programming and drag & drop, preset cartridges, 808-bass pitch mode. | [JXMP-Audio/JX808](https://github.com/JXMP-Audio/JX808) |
-| [PatchCore](PatchCore/) | Modular synthesizer | A modular synthesizer laid out like a studio rack: basic modules on the front, 25+ JXMP modules on the back, a song Editor with .mid import / export, 13 presets and a demo song, 34 interactive lessons; standalone and VST3 for Linux and Windows. | [JXMP-Audio/PatchCore](https://github.com/JXMP-Audio/PatchCore) |
+| [PatchCore](PatchCore/) | Modular synthesizer | A modular synthesizer laid out like a studio rack: basic modules on the front, 40+ JXMP modules on the back, a song Editor with .mid import / export, 20 presets with macros and a demo song, 34 interactive lessons; standalone and VST3 for Linux and Windows. | [JXMP-Audio/PatchCore](https://github.com/JXMP-Audio/PatchCore) |
 
 ## Programs
 
