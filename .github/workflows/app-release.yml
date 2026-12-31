@@ -9,11 +9,22 @@ on:
         description: "Version (x.y.z)"
         required: true
 
+# The version reaches the scripts only as $VERSION, never pasted into them; `check` lets only x.y.z through
+env:
+  VERSION: ${{ inputs.version }}
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be x.y.z"; exit 1; }'
+        shell: bash
+
   build:
+    needs: check
     strategy:
       fail-fast: false
       matrix:
@@ -42,9 +53,8 @@ jobs:
       - name: Version
         shell: bash
         run: |
-          v="${{ inputs.version }}"
-          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be x.y.z"; exit 1; }
-          node -e "const f='app/src-tauri/tauri.conf.json',c=require('./'+f);c.version='$v';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          v="$VERSION"
+          node -e "const f='app/src-tauri/tauri.conf.json',c=require('./'+f);c.version=process.env.VERSION;require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
           sed -i.bak "0,/^version = .*/s//version = \"$v\"/" app/src-tauri/Cargo.toml
       - name: Build
         shell: bash
@@ -60,12 +70,12 @@ jobs:
           b=app/target/release/bundle
           if [ "${{ runner.os }}" = Linux ]; then
             f=$(ls $b/appimage/*.AppImage | head -1)
-            cp "$f" out/JXMP-Center-${{ inputs.version }}-x86_64.AppImage
-            cp "$f.sig" out/JXMP-Center-${{ inputs.version }}-x86_64.AppImage.sig
+            cp "$f" out/JXMP-Center-$VERSION-x86_64.AppImage
+            cp "$f.sig" out/JXMP-Center-$VERSION-x86_64.AppImage.sig
           else
             f=$(ls $b/nsis/*-setup.exe | head -1)
-            cp "$f" out/JXMP-Center-${{ inputs.version }}-windows-x64-setup.exe
-            cp "$f.sig" out/JXMP-Center-${{ inputs.version }}-windows-x64-setup.exe.sig
+            cp "$f" out/JXMP-Center-$VERSION-windows-x64-setup.exe
+            cp "$f.sig" out/JXMP-Center-$VERSION-windows-x64-setup.exe.sig
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -75,6 +85,8 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -82,7 +94,7 @@ jobs:
           merge-multiple: true
       - name: latest.json
         run: |
-          v="${{ inputs.version }}"
+          v="$VERSION"
           base="https://github.com/${{ github.repository }}/releases/download/v$v"
           lin="JXMP-Center-$v-x86_64.AppImage"
           win="JXMP-Center-$v-windows-x64-setup.exe"
@@ -96,7 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="${{ inputs.version }}"
+          v="$VERSION"
           gh release create "v$v" -R "${{ github.repository }}" --target "${{ github.sha }}" --title "JXMP Center $v" \
             --notes "JXMP Center $v: Linux AppImage and Windows installer. The app updates itself from here." \
             out/JXMP-Center-* out/latest.json
