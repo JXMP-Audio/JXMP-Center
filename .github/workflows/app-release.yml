@@ -8,6 +8,10 @@ on:
       version:
         description: "Version (x.y.z)"
         required: true
+      publish:
+        description: "Publish the release (off: only build, the files stay with the run)"
+        type: boolean
+        default: true
 
 # The version reaches the scripts only as $VERSION, never pasted into them; `check` lets only x.y.z through
 env:
@@ -84,6 +88,7 @@ jobs:
 
   release:
     needs: build
+    if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
